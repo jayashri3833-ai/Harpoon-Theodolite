@@ -1,14 +1,17 @@
+import { PALETTE } from './Theme.js';
+
 /**
- * Ambient atmospheric particles (mist, rain, ash, or high-altitude snow).
+ * Ambient atmospheric particles (mist motes, high-altitude wind, or storm rain).
  */
 export class Weather {
   constructor() {
     this.mode = 'clear';
-    this.flakes = Array.from({ length: 40 }, () => ({
+    this.flakes = Array.from({ length: 48 }, () => ({
       x: Math.random() * 1280,
       y: Math.random() * 720,
-      speed: 25 + Math.random() * 45,
-      size: 1.5 + Math.random() * 2,
+      speed: 24 + Math.random() * 52,
+      size: 1.5 + Math.random() * 2.2,
+      alpha: 0.18 + Math.random() * 0.25,
     }));
   }
 
@@ -17,12 +20,13 @@ export class Weather {
   }
 
   update(dt, width, height) {
-    const speedMultiplier = this.mode === 'storm' ? 2.5 : 1;
+    const speedMultiplier = this.mode === 'storm' ? 3.2 : 1;
+    const windX = this.mode === 'storm' ? -55 : -18;
     for (const flake of this.flakes) {
       flake.y += flake.speed * speedMultiplier * dt;
-      flake.x -= 12 * dt;
+      flake.x += windX * dt;
       if (flake.y > height) {
-        flake.y = -4;
+        flake.y = -6;
         flake.x = Math.random() * width;
       }
       if (flake.x < 0) {
@@ -36,12 +40,21 @@ export class Weather {
       return;
     }
     ctx.save();
-    ctx.fillStyle =
-      this.mode === 'storm'
-        ? 'rgba(157, 178, 199, 0.35)'
-        : 'rgba(237, 242, 244, 0.25)';
     for (const flake of this.flakes) {
-      ctx.fillRect(flake.x, flake.y, flake.size, flake.size * 2);
+      ctx.globalAlpha = flake.alpha;
+      if (this.mode === 'storm') {
+        ctx.strokeStyle = PALETTE.skyBlue;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(flake.x, flake.y);
+        ctx.lineTo(flake.x - 5, flake.y + 12);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = PALETTE.cloudWhite;
+        ctx.beginPath();
+        ctx.arc(flake.x, flake.y, flake.size * 0.75, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     ctx.restore();
   }

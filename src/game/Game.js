@@ -13,6 +13,8 @@ import { Tether } from '../entities/Tether.js';
 import { Particles } from '../effects/Particles.js';
 import { Weather } from '../effects/Weather.js';
 import { AudioManager } from '../effects/AudioManager.js';
+import { SkyBackdrop } from '../effects/SkyBackdrop.js';
+import { PALETTE, drawGear, drawGlow } from '../effects/Theme.js';
 import { MainMenu } from '../ui/MainMenu.js';
 import { HUD } from '../ui/HUD.js';
 import { LevelSelect } from '../ui/LevelSelect.js';
@@ -43,6 +45,7 @@ export class Game {
     this.levelManager = new LevelManager();
     this.particles = new Particles();
     this.weather = new Weather();
+    this.backdrop = new SkyBackdrop();
     this.audio = new AudioManager(this.saveManager.data.settings);
 
     this.player = null;
@@ -170,6 +173,7 @@ export class Game {
     if (this.state.is(GameStates.PLAYING)) {
       this._updateGameplay(dt);
     } else {
+      this.backdrop.update(dt, this.canvas.width);
       this.weather.update(dt, this.canvas.width, this.canvas.height);
     }
 
@@ -188,10 +192,18 @@ export class Game {
       this.input.pointer.x,
       this.input.pointer.y
     );
-    this.theodolite.aimAt(this.player, worldPointer);
+    this.theodolite.aimAt(this.player, worldPointer, level.anchors);
 
     if (this.input.pointer.justPressed) {
-      this.winch.fire(this.player, this.theodolite.angle, level.anchors);
+      const latched = this.winch.fire(this.player, this.theodolite.angle, level.anchors);
+      if (latched && this.winch.attachedAnchor) {
+        this.particles.emitBurst(
+          this.winch.attachedAnchor.x,
+          this.winch.attachedAnchor.y,
+          PALETTE.brassBright,
+          10
+        );
+      }
       this.audio.playTone(680, 0.06);
     } else if (this.input.pointer.justReleased) {
       this.winch.release();
@@ -256,6 +268,7 @@ export class Game {
     }
 
     this.particles.update(dt);
+    this.backdrop.update(dt, this.canvas.width);
     this.weather.update(dt, this.canvas.width, this.canvas.height);
     this.camera.follow(this.player, dt);
     this.ui.hud.refresh();
@@ -276,16 +289,13 @@ export class Game {
 
     ctx.clearRect(0, 0, width, height);
 
-    // Sky backdrop gradient
-    const sky = ctx.createLinearGradient(0, 0, 0, height);
-    sky.addColorStop(0, '#0a1622');
-    sky.addColorStop(1, '#162f46');
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, width, height);
-
-    if (this.saveManager.data.settings.showSurveyGrid) {
-      this._renderSurveyGrid(ctx, width, height);
-    }
+    this.backdrop.render(
+      ctx,
+      width,
+      height,
+      this.camera,
+      this.saveManager.data.settings.showSurveyGrid
+    );
 
     if (level) {
       ctx.save();
@@ -319,35 +329,44 @@ export class Game {
     }
 
     this.weather.render(ctx);
-  }
-
-  _renderSurveyGrid(ctx, width, height) {
-    ctx.save();
-    ctx.strokeStyle = 'rgba(76, 201, 240, 0.08)';
-    ctx.lineWidth = 1;
-    const step = 64;
-    for (let x = step; x < width; x += step) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, height);
-      ctx.stroke();
-    }
-    for (let y = step; y < height; y += step) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(width, y);
-      ctx.stroke();
-    }
-    ctx.restore();
+    this.backdrop.renderVignette(ctx, width, height);
   }
 
   _renderGoalBeacon(ctx, goal) {
+    const cx = goal.x + goal.width / 2;
+    const cy = goal.y + goal.height / 2;
+    const t = performance.now() * 0.002;
+
     ctx.save();
-    ctx.fillStyle = 'rgba(6, 214, 160, 0.18)';
-    ctx.strokeStyle = '#06d6a0';
+    drawGlow(ctx, cx, cy, 62, PALETTE.crystalCyan, 0.35);
+
+    // Glowing blue optical portal field
+    const fieldGrad = ctx.createLinearGradient(goal.x, goal.y, goal.x, goal.y + goal.height);
+    fieldGrad.addColorStop(0, 'rgba(98, 232, 255, 0.45)');
+    fieldGrad.addColorStop(1, 'rgba(86, 185, 232, 0.14)');
+    ctx.fillStyle = fieldGrad;
+    ctx.strokeStyle = PALETTE.brassGold;
     ctx.lineWidth = 2;
     ctx.fillRect(goal.x, goal.y, goal.width, goal.height);
     ctx.strokeRect(goal.x, goal.y, goal.width, goal.height);
+
+    // Copper base pedestal
+    ctx.fillStyle = PALETTE.copper;
+    ctx.fillRect(goal.x - 4, goal.y + goal.height - 10, goal.width + 8, 10);
+    ctx.strokeRect(goal.x - 4, goal.y + goal.height - 10, goal.width + 8, 10);
+
+    // Rotating brass astrolabe gear ring
+    ctx.strokeStyle = PALETTE.brassBright;
+    ctx.lineWidth = 1.6;
+    drawGear(ctx, cx, cy - 4, 18, 14, 10, t);
+    ctx.stroke();
+
+    // Floating crystal core
+    ctx.fillStyle = PALETTE.crystalCyan;
+    ctx.beginPath();
+    ctx.arc(cx, cy - 4, 6, 0, Math.PI * 2);
+    ctx.fill();
+
     ctx.restore();
   }
 }

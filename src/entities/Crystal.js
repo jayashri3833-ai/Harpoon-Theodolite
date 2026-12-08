@@ -1,8 +1,10 @@
+import { PALETTE, drawGlow } from '../effects/Theme.js';
+
 /**
- * Collectible survey prism crystal placed along level routes.
+ * Floating faceted cyan crystal prism structure mounted with subtle brass filigree.
  */
 export class Crystal {
-  constructor({ x, y, size = 16 }) {
+  constructor({ x, y, size = 18 }) {
     this.x = x;
     this.y = y;
     this.size = size;
@@ -26,15 +28,48 @@ export class Crystal {
     if (this.collected) {
       return;
     }
-    const half = this.size / 2;
+
+    const t = performance.now() * 0.003;
+    const bobY = this.y + Math.sin(t + this.x * 0.02) * 4;
+    const h = this.size * 0.72;
+    const w = this.size * 0.46;
+
     ctx.save();
-    ctx.translate(this.x, this.y);
-    ctx.rotate(Math.PI / 4);
-    ctx.fillStyle = '#4cc9f0';
-    ctx.strokeStyle = '#edf2f4';
-    ctx.lineWidth = 1.5;
-    ctx.fillRect(-half, -half, this.size, this.size);
-    ctx.strokeRect(-half, -half, this.size, this.size);
+    drawGlow(ctx, this.x, bobY, this.size * 1.6, PALETTE.crystalCyan, 0.36);
+
+    ctx.translate(this.x, bobY);
+
+    // Outer crystal diamond facets
+    const grad = ctx.createLinearGradient(-w, -h, w, h);
+    grad.addColorStop(0, PALETTE.cloudWhite);
+    grad.addColorStop(0.45, PALETTE.crystalCyan);
+    grad.addColorStop(1, PALETTE.skyBlue);
+    ctx.fillStyle = grad;
+    ctx.strokeStyle = PALETTE.cloudWhite;
+    ctx.lineWidth = 1.4;
+
+    ctx.beginPath();
+    ctx.moveTo(0, -h);
+    ctx.lineTo(w, 0);
+    ctx.lineTo(0, h);
+    ctx.lineTo(-w, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner specular prism highlight
+    ctx.fillStyle = 'rgba(234, 245, 255, 0.55)';
+    ctx.beginPath();
+    ctx.moveTo(0, -h * 0.72);
+    ctx.lineTo(w * 0.42, 0);
+    ctx.lineTo(0, h * 0.32);
+    ctx.closePath();
+    ctx.fill();
+
+    // Small brass collar band
+    ctx.fillStyle = PALETTE.brassGold;
+    ctx.fillRect(-w * 0.55, -2, w * 1.1, 4);
+
     ctx.restore();
   }
 }

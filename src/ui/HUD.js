@@ -22,7 +22,9 @@ export class HUD {
     this.levelLabel.className = 'hud-badge';
 
     this.crystalLabel = document.createElement('span');
+    this.crystalLabel.className = 'hud-crystals';
     this.timerLabel = document.createElement('span');
+    this.timerLabel.className = 'hud-timer';
 
     left.append(this.levelLabel, this.crystalLabel, this.timerLabel);
 

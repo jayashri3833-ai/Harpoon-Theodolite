@@ -1,5 +1,7 @@
+import { PALETTE, drawGlow } from '../effects/Theme.js';
+
 /**
- * Playable surveyor character with horizontal movement and jumping.
+ * Playable steampunk sky-surveyor with copper pressure pack and cyan optical goggles.
  */
 export class Player {
   constructor({ x = 120, y = 420 } = {}) {
@@ -12,6 +14,7 @@ export class Player {
     this.moveSpeed = 270;
     this.jumpSpeed = 460;
     this.grounded = false;
+    this.facing = 1;
   }
 
   handleInput(input) {
@@ -23,6 +26,10 @@ export class Player {
       input.wasPressed('ArrowUp');
 
     const dir = (right ? 1 : 0) - (left ? 1 : 0);
+    if (dir !== 0) {
+      this.facing = dir;
+    }
+
     if (this.grounded) {
       this.vx = dir * this.moveSpeed;
     } else if (dir !== 0) {
@@ -47,16 +54,58 @@ export class Player {
 
   render(ctx) {
     const b = this.getBounds();
+    const t = performance.now() * 0.005;
+    const flutter = Math.sin(t + this.x * 0.05) * 3;
+
     ctx.save();
-    ctx.fillStyle = '#e0e1dd';
-    ctx.strokeStyle = '#f4b942';
-    ctx.lineWidth = 2;
+
+    // Subtle ground contact shadow
+    if (this.grounded) {
+      ctx.fillStyle = 'rgba(8, 14, 28, 0.4)';
+      ctx.beginPath();
+      ctx.ellipse(this.x, b.y + b.height + 1, 14, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Wind-fluttering surveyor scarf
+    ctx.fillStyle = PALETTE.copper;
+    ctx.beginPath();
+    ctx.moveTo(this.x - this.facing * 4, b.y + 13);
+    ctx.lineTo(this.x - this.facing * 20, b.y + 10 + flutter);
+    ctx.lineTo(this.x - this.facing * 17, b.y + 18 + flutter);
+    ctx.closePath();
+    ctx.fill();
+
+    // Copper winch backpack cylinder
+    const packX = this.facing > 0 ? b.x - 5 : b.x + b.width - 3;
+    ctx.fillStyle = PALETTE.copper;
+    ctx.strokeStyle = PALETTE.brassGold;
+    ctx.lineWidth = 1.4;
+    ctx.fillRect(packX, b.y + 14, 8, 18);
+    ctx.strokeRect(packX, b.y + 14, 8, 18);
+
+    // Coat & harness body
+    const coatGrad = ctx.createLinearGradient(b.x, b.y, b.x, b.y + b.height);
+    coatGrad.addColorStop(0, PALETTE.cloudWhite);
+    coatGrad.addColorStop(0.35, '#2E4C7D');
+    coatGrad.addColorStop(1, PALETTE.deepNavy);
+    ctx.fillStyle = coatGrad;
+    ctx.strokeStyle = PALETTE.brassGold;
+    ctx.lineWidth = 1.8;
     ctx.fillRect(b.x, b.y, b.width, b.height);
     ctx.strokeRect(b.x, b.y, b.width, b.height);
 
-    // Visor
-    ctx.fillStyle = '#4cc9f0';
-    ctx.fillRect(b.x + 6, b.y + 8, b.width - 12, 8);
+    // Brass surveyor belt
+    ctx.fillStyle = PALETTE.brassGold;
+    ctx.fillRect(b.x + 1, b.y + 24, b.width - 2, 4);
+
+    // Glowing cyan optical visor goggles
+    drawGlow(ctx, this.x + this.facing * 3, b.y + 10, 12, PALETTE.crystalCyan, 0.32);
+    ctx.fillStyle = PALETTE.brassGold;
+    ctx.fillRect(b.x + 4, b.y + 6, b.width - 8, 9);
+    ctx.fillStyle = PALETTE.crystalCyan;
+    ctx.fillRect(b.x + 6, b.y + 8, b.width - 12, 5);
+
     ctx.restore();
   }
 }

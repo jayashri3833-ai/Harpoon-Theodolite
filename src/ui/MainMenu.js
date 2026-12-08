@@ -1,7 +1,7 @@
 import { GameStates } from '../game/GameState.js';
 
 /**
- * Primary landing screen with campaign launch and navigation actions.
+ * Primary landing screen presenting the steampunk skybound identity and menu actions.
  */
 export class MainMenu {
   constructor(game) {
@@ -15,14 +15,17 @@ export class MainMenu {
     const card = document.createElement('div');
     card.className = 'ui-card';
 
+    const eyebrow = document.createElement('p');
+    eyebrow.className = 'ui-eyebrow';
+    eyebrow.textContent = '2D Physics Puzzle';
+
     const title = document.createElement('h1');
     title.className = 'ui-title';
     title.textContent = 'Harpoon Theodolite';
 
     const subtitle = document.createElement('p');
     subtitle.className = 'ui-subtitle';
-    subtitle.textContent =
-      'Precision surveying, harpoon-winch traversal, and optical viaduct timing.';
+    subtitle.textContent = 'A Skybound Physics Adventure';
 
     const actions = document.createElement('div');
     actions.className = 'ui-actions';
@@ -48,7 +51,7 @@ export class MainMenu {
       })
     );
 
-    card.append(title, subtitle, actions);
+    card.append(eyebrow, title, subtitle, actions);
     overlay.appendChild(card);
     root.appendChild(overlay);
   }

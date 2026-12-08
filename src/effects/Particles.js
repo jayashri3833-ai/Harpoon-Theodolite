@@ -1,23 +1,26 @@
+import { PALETTE } from './Theme.js';
+
 /**
- * Lightweight 2D particle emitter for sparks, crystal pickups, and impacts.
+ * Lightweight 2D particle emitter for brass sparks, crystal motes, and atmospheric bursts.
  */
 export class Particles {
   constructor() {
     this.items = [];
   }
 
-  emitBurst(x, y, color = '#f4b942', count = 10) {
+  emitBurst(x, y, color = PALETTE.brassGold, count = 12) {
     for (let i = 0; i < count; i += 1) {
       const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
-      const speed = 60 + Math.random() * 140;
+      const speed = 65 + Math.random() * 145;
+      const life = 0.45 + Math.random() * 0.3;
       this.items.push({
         x,
         y,
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed,
-        life: 0.45 + Math.random() * 0.25,
-        maxLife: 0.7,
-        size: 2 + Math.random() * 3,
+        life,
+        maxLife: life,
+        size: 2.5 + Math.random() * 3,
         color,
       });
     }
@@ -28,6 +31,7 @@ export class Particles {
       const p = this.items[i];
       p.x += p.vx * dt;
       p.y += p.vy * dt;
+      p.vy += 90 * dt;
       p.life -= dt;
       if (p.life <= 0) {
         this.items.splice(i, 1);
@@ -42,9 +46,17 @@ export class Particles {
   render(ctx) {
     ctx.save();
     for (const p of this.items) {
-      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      const alpha = Math.max(0, p.life / p.maxLife);
+      ctx.globalAlpha = alpha * 0.35;
       ctx.fillStyle = p.color;
-      ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * 1.9, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * 0.7, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.restore();
   }
