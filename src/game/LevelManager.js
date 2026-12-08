@@ -1,0 +1,62 @@
+import { Level1 } from '../levels/Level1.js';
+import { Level2 } from '../levels/Level2.js';
+import { Level3 } from '../levels/Level3.js';
+import { Level4 } from '../levels/Level4.js';
+import { Level5 } from '../levels/Level5.js';
+import { Level6 } from '../levels/Level6.js';
+import { Platform } from '../entities/Platform.js';
+import { Anchor } from '../entities/Anchor.js';
+import { Crystal } from '../entities/Crystal.js';
+import { LaserViaduct } from '../entities/LaserViaduct.js';
+import { Hazards } from '../entities/Hazards.js';
+
+const LEVEL_CATALOG = [Level1, Level2, Level3, Level4, Level5, Level6];
+
+/**
+ * Loads level descriptors and instantiates runtime entities.
+ */
+export class LevelManager {
+  constructor() {
+    this.levels = LEVEL_CATALOG;
+    this.currentIndex = 0;
+    this.currentLevel = null;
+  }
+
+  getAllMetadata() {
+    return this.levels.map((lvl, index) => ({
+      number: index + 1,
+      id: lvl.id,
+      name: lvl.name,
+      subtitle: lvl.subtitle,
+    }));
+  }
+
+  loadLevel(levelNumber) {
+    const index = Math.max(0, Math.min(levelNumber - 1, this.levels.length - 1));
+    this.currentIndex = index;
+    const def = this.levels[index];
+
+    this.currentLevel = {
+      number: index + 1,
+      id: def.id,
+      name: def.name,
+      subtitle: def.subtitle,
+      worldWidth: def.worldWidth,
+      worldHeight: def.worldHeight,
+      weather: def.weather || 'clear',
+      spawn: { ...def.spawn },
+      goal: { ...def.goal },
+      platforms: def.platforms.map((p) => new Platform(p)),
+      anchors: def.anchors.map((a) => new Anchor(a)),
+      crystals: def.crystals.map((c) => new Crystal(c)),
+      viaducts: (def.viaducts || []).map((v) => new LaserViaduct(v)),
+      hazards: (def.hazards || []).map((h) => new Hazards(h)),
+    };
+
+    return this.currentLevel;
+  }
+
+  hasNextLevel() {
+    return this.currentIndex + 1 < this.levels.length;
+  }
+}

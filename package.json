@@ -1,0 +1,20 @@
+{
+  "name": "harpoon-theodolite",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Harpoon Theodolite — A 2D precision surveying, grappling-winch, and optical-beam platformer.",
+  "type": "module",
+  "scripts": {
+    "dev": "python server.py --port 5173",
+    "start": "python server.py --port 5173",
+    "serve": "python -m http.server 5173"
+  },
+  "keywords": [
+    "html5-canvas",
+    "game",
+    "platformer",
+    "physics",
+    "es-modules"
+  ],
+  "license": "MIT"
+}
