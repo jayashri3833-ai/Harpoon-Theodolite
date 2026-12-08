@@ -55,6 +55,7 @@ export class Game {
     this.tether = new Tether();
     this.elapsedTime = 0;
     this.collectedCrystals = 0;
+    this.lastEarnedStars = 0;
 
     this.ui = {
       menu: new MainMenu(this),
@@ -99,10 +100,12 @@ export class Game {
     this.tether.reset();
     this.particles.clear();
     this.weather.setMode(level.weather);
+    this.backdrop.setTheme(level.theme);
     this.camera.setBounds(level.worldWidth, level.worldHeight);
     this.camera.follow(this.player, 1);
     this.elapsedTime = 0;
     this.collectedCrystals = 0;
+    this.lastEarnedStars = 0;
   }
 
   startLevel(levelNumber = 1) {
@@ -290,7 +293,11 @@ export class Game {
     }
 
     if (this.collisions.intersectsAABB(this.player.getBounds(), level.goal)) {
-      this.saveManager.markLevelComplete(level.number, this.collectedCrystals);
+      this.lastEarnedStars = this.saveManager.markLevelComplete(
+        level.number,
+        this.collectedCrystals,
+        level.crystals.length
+      );
       this.audio.playTone(760, 0.14);
       this.state.set(GameStates.VICTORY);
       return;

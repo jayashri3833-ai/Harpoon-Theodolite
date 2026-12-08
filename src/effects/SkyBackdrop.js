@@ -8,6 +8,23 @@ export class SkyBackdrop {
   constructor() {
     this.time = 0;
 
+    this.theme = {
+      skyTop: PALETTE.deepNavy,
+      skyMid: '#1D3B6B',
+      skyLow: '#367AA8',
+      skyHorizon: PALETTE.skyBlue,
+      glowColor: PALETTE.brassGold,
+      accent: PALETTE.crystalCyan,
+      stars: false,
+    };
+
+    this.starField = Array.from({ length: 42 }, (_, idx) => ({
+      x: ((idx * 197) % 1280),
+      y: ((idx * 113) % 360),
+      r: 0.8 + (idx % 3) * 0.55,
+      phase: idx * 0.7,
+    }));
+
     this.clouds = [
       { x: 140, y: 120, scale: 1.15, speed: 6, depth: 0.12 },
       { x: 540, y: 90, scale: 0.9, speed: 4.5, depth: 0.08 },
@@ -27,6 +44,13 @@ export class SkyBackdrop {
       { x: 260, y: 145, scale: 1.35, speed: 6.5, depth: 0.1, phase: 0 },
       { x: 980, y: 105, scale: 0.85, speed: 4.2, depth: 0.06, phase: 2.1 },
     ];
+  }
+
+  setTheme(theme) {
+    if (!theme) {
+      return;
+    }
+    this.theme = { ...this.theme, ...theme };
   }
 
   update(dt, width = 1280) {
@@ -72,15 +96,28 @@ export class SkyBackdrop {
 
   _renderSkyGradient(ctx, width, height) {
     const sky = ctx.createLinearGradient(0, 0, 0, height);
-    sky.addColorStop(0, PALETTE.deepNavy);
-    sky.addColorStop(0.45, '#1D3B6B');
-    sky.addColorStop(0.84, '#367AA8');
-    sky.addColorStop(1, PALETTE.skyBlue);
+    sky.addColorStop(0, this.theme.skyTop);
+    sky.addColorStop(0.45, this.theme.skyMid);
+    sky.addColorStop(0.84, this.theme.skyLow);
+    sky.addColorStop(1, this.theme.skyHorizon);
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, width, height);
 
-    // Warm horizon atmospheric glow
-    drawGlow(ctx, width * 0.76, height * 0.22, 260, PALETTE.brassGold, 0.18);
+    if (this.theme.stars) {
+      ctx.save();
+      for (const s of this.starField) {
+        const twinkle = 0.35 + Math.sin(this.time * 1.8 + s.phase) * 0.25;
+        ctx.globalAlpha = Math.max(0.1, twinkle);
+        ctx.fillStyle = PALETTE.cloudWhite;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Warm/themed atmospheric glow
+    drawGlow(ctx, width * 0.76, height * 0.22, 260, this.theme.glowColor, 0.2);
     drawGlow(ctx, width * 0.76, height * 0.22, 110, PALETTE.cloudWhite, 0.22);
   }
 

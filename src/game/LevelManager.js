@@ -28,6 +28,10 @@ export class LevelManager {
       id: lvl.id,
       name: lvl.name,
       subtitle: lvl.subtitle,
+      difficulty: lvl.difficulty || 'Normal',
+      description: lvl.description || lvl.subtitle,
+      theme: lvl.theme,
+      definition: lvl,
     }));
   }
 
@@ -41,6 +45,9 @@ export class LevelManager {
       id: def.id,
       name: def.name,
       subtitle: def.subtitle,
+      difficulty: def.difficulty || 'Normal',
+      description: def.description || def.subtitle,
+      theme: def.theme || null,
       worldWidth: def.worldWidth,
       worldHeight: def.worldHeight,
       weather: def.weather || 'clear',

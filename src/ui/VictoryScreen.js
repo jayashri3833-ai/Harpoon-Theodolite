@@ -11,6 +11,7 @@ export class VictoryScreen {
   mount(root) {
     const level = this.game.levelManager.currentLevel;
     const total = level?.crystals.length ?? 0;
+    const stars = this.game.lastEarnedStars || 1;
 
     const overlay = document.createElement('div');
     overlay.className = 'ui-overlay';
@@ -18,9 +19,17 @@ export class VictoryScreen {
     const card = document.createElement('div');
     card.className = 'ui-card';
 
+    const eyebrow = document.createElement('p');
+    eyebrow.className = 'ui-eyebrow';
+    eyebrow.textContent = `Level ${level?.number ?? 1} Complete`;
+
     const title = document.createElement('h2');
     title.className = 'ui-title';
     title.textContent = 'Beacon Triangulated';
+
+    const starBar = document.createElement('p');
+    starBar.className = 'victory-stars';
+    starBar.textContent = `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}`;
 
     const subtitle = document.createElement('p');
     subtitle.className = 'ui-subtitle';
@@ -31,7 +40,7 @@ export class VictoryScreen {
 
     if (this.game.levelManager.hasNextLevel()) {
       actions.appendChild(
-        this._btn('Next Sector', 'btn btn-primary', () => {
+        this._btn(`Next Sector (Level ${(level?.number ?? 1) + 1})`, 'btn btn-primary', () => {
           this.game.nextLevel();
         })
       );
@@ -41,12 +50,15 @@ export class VictoryScreen {
       this._btn('Replay Sector', 'btn', () => {
         this.game.restartLevel();
       }),
+      this._btn('Level Selection', 'btn', () => {
+        this.game.state.set(GameStates.LEVEL_SELECT);
+      }),
       this._btn('Main Menu', 'btn', () => {
         this.game.state.set(GameStates.MENU);
       })
     );
 
-    card.append(title, subtitle, actions);
+    card.append(eyebrow, title, starBar, subtitle, actions);
     overlay.appendChild(card);
     root.appendChild(overlay);
   }
@@ -56,7 +68,11 @@ export class VictoryScreen {
     btn.type = 'button';
     btn.className = className;
     btn.textContent = text;
-    btn.addEventListener('click', onClick);
+    btn.addEventListener('pointerenter', () => this.game.playMenuHover());
+    btn.addEventListener('click', () => {
+      this.game.playMenuClick();
+      onClick();
+    });
     return btn;
   }
 }
