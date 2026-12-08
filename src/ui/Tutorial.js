@@ -1,7 +1,7 @@
 import { GameStates } from '../game/GameState.js';
 
 /**
- * Quick-reference field manual explaining controls and mechanics.
+ * How to Play / Field Manual screen explaining controls and mechanics.
  */
 export class Tutorial {
   constructor(game) {
@@ -17,7 +17,11 @@ export class Tutorial {
 
     const title = document.createElement('h2');
     title.className = 'ui-title';
-    title.textContent = 'Field Manual';
+    title.textContent = 'How to Play';
+
+    const subtitle = document.createElement('p');
+    subtitle.className = 'ui-subtitle';
+    subtitle.textContent = 'Surveyor Field Manual & Controls';
 
     const list = document.createElement('ul');
     list.className = 'tutorial-list';
@@ -46,12 +50,14 @@ export class Tutorial {
     backBtn.type = 'button';
     backBtn.className = 'btn btn-primary';
     backBtn.textContent = 'Back to Menu';
+    backBtn.addEventListener('pointerenter', () => this.game.playMenuHover());
     backBtn.addEventListener('click', () => {
+      this.game.playMenuClick();
       this.game.state.set(GameStates.MENU);
     });
 
     row.appendChild(backBtn);
-    card.append(title, list, row);
+    card.append(title, subtitle, list, row);
     overlay.appendChild(card);
     root.appendChild(overlay);
   }

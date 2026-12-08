@@ -1,7 +1,7 @@
 import { GameStates } from '../game/GameState.js';
 
 /**
- * Campaign sector selection screen showing unlock status and best crystal counts.
+ * Six-level sector selection interface displaying unlock state and crystal records.
  */
 export class LevelSelect {
   constructor(game) {
@@ -17,11 +17,11 @@ export class LevelSelect {
 
     const title = document.createElement('h2');
     title.className = 'ui-title';
-    title.textContent = 'Select Sector';
+    title.textContent = 'Level Selection';
 
     const subtitle = document.createElement('p');
     subtitle.className = 'ui-subtitle';
-    subtitle.textContent = 'Choose a triangulation route to deploy.';
+    subtitle.textContent = 'Choose one of the six skybound survey sectors.';
 
     const grid = document.createElement('div');
     grid.className = 'level-grid';
@@ -44,7 +44,13 @@ export class LevelSelect {
         meta.number > unlocked ? 'Locked' : `Best Crystals: ${best}/3`;
 
       btn.append(nameEl, infoEl);
-      btn.addEventListener('click', () => this.game.startLevel(meta.number));
+      if (!btn.disabled) {
+        btn.addEventListener('pointerenter', () => this.game.playMenuHover());
+      }
+      btn.addEventListener('click', () => {
+        this.game.playMenuClick();
+        this.game.startLevel(meta.number);
+      });
       grid.appendChild(btn);
     }
 
@@ -55,7 +61,9 @@ export class LevelSelect {
     backBtn.type = 'button';
     backBtn.className = 'btn';
     backBtn.textContent = 'Back to Menu';
+    backBtn.addEventListener('pointerenter', () => this.game.playMenuHover());
     backBtn.addEventListener('click', () => {
+      this.game.playMenuClick();
       this.game.state.set(GameStates.MENU);
     });
 

@@ -24,8 +24,8 @@ export class SkyBackdrop {
     ];
 
     this.skyWhales = [
-      { x: 420, y: 185, scale: 1.05, speed: 5.2, depth: 0.1, phase: 0 },
-      { x: 1080, y: 115, scale: 0.72, speed: 3.6, depth: 0.06, phase: 2.1 },
+      { x: 260, y: 145, scale: 1.35, speed: 6.5, depth: 0.1, phase: 0 },
+      { x: 980, y: 105, scale: 0.85, speed: 4.2, depth: 0.06, phase: 2.1 },
     ];
   }
 
@@ -123,9 +123,12 @@ export class SkyBackdrop {
 
     // Whale silhouette body
     const bodyGrad = ctx.createLinearGradient(0, -34, 0, 34);
-    bodyGrad.addColorStop(0, 'rgba(26, 48, 86, 0.85)');
-    bodyGrad.addColorStop(1, 'rgba(86, 185, 232, 0.35)');
+    bodyGrad.addColorStop(0, 'rgba(18, 34, 66, 0.92)');
+    bodyGrad.addColorStop(0.7, 'rgba(34, 68, 114, 0.76)');
+    bodyGrad.addColorStop(1, 'rgba(86, 185, 232, 0.45)');
     ctx.fillStyle = bodyGrad;
+    ctx.strokeStyle = 'rgba(234, 245, 255, 0.22)';
+    ctx.lineWidth = 1.2;
 
     ctx.beginPath();
     ctx.moveTo(-95, 4);
@@ -138,6 +141,7 @@ export class SkyBackdrop {
     ctx.lineTo(-128, 22);
     ctx.closePath();
     ctx.fill();
+    ctx.stroke();
 
     // Brass dorsal dock rigging & suspended cloud-dock gondola
     ctx.strokeStyle = 'rgba(216, 166, 74, 0.65)';

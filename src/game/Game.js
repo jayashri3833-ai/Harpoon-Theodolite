@@ -23,6 +23,7 @@ import { VictoryScreen } from '../ui/VictoryScreen.js';
 import { GameOverScreen } from '../ui/GameOverScreen.js';
 import { Settings } from '../ui/Settings.js';
 import { Tutorial } from '../ui/Tutorial.js';
+import { Credits } from '../ui/Credits.js';
 
 /**
  * Root game coordinator connecting engine subsystems, entities, and UI screens.
@@ -64,7 +65,10 @@ export class Game {
       gameOver: new GameOverScreen(this),
       settings: new Settings(this),
       tutorial: new Tutorial(this),
+      credits: new Credits(this),
     };
+
+    this.menuPanTime = 0;
 
     this.loop = new GameLoop({
       onUpdate: (dt) => this.update(dt),
@@ -121,6 +125,21 @@ export class Game {
     }
   }
 
+  continueCampaign() {
+    const unlocked = this.saveManager.data.unlockedLevel ?? 1;
+    const total = this.levelManager.levels.length;
+    const targetLevel = Math.max(1, Math.min(unlocked, total));
+    this.startLevel(targetLevel);
+  }
+
+  playMenuClick() {
+    this.audio.playTone(580, 0.05, 'triangle');
+  }
+
+  playMenuHover() {
+    this.audio.playTone(420, 0.025, 'sine');
+  }
+
   togglePause() {
     if (this.state.is(GameStates.PLAYING)) {
       this.state.set(GameStates.PAUSED);
@@ -158,6 +177,9 @@ export class Game {
       case GameStates.TUTORIAL:
         this.ui.tutorial.mount(this.uiRoot);
         break;
+      case GameStates.CREDITS:
+        this.ui.credits.mount(this.uiRoot);
+        break;
       default:
         break;
     }
@@ -173,6 +195,13 @@ export class Game {
     if (this.state.is(GameStates.PLAYING)) {
       this._updateGameplay(dt);
     } else {
+      this.menuPanTime += dt;
+      const level = this.levelManager.currentLevel;
+      if (level && !this.state.is(GameStates.PAUSED)) {
+        const maxPan = Math.max(0, level.worldWidth - this.canvas.width);
+        this.camera.x = ((Math.sin(this.menuPanTime * 0.14 - Math.PI / 2) + 1) * 0.5) * maxPan;
+        this.camera.y = Math.max(0, level.worldHeight - this.canvas.height);
+      }
       this.backdrop.update(dt, this.canvas.width);
       this.weather.update(dt, this.canvas.width, this.canvas.height);
     }

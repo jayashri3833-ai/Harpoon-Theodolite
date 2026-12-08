@@ -10,6 +10,7 @@ export const GameStates = Object.freeze({
   GAME_OVER: 'GAME_OVER',
   SETTINGS: 'SETTINGS',
   TUTORIAL: 'TUTORIAL',
+  CREDITS: 'CREDITS',
 });
 
 /**
