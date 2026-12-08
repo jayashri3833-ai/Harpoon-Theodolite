@@ -71,6 +71,8 @@ export class Game {
     this.menuPanTime = 0;
     this.lastCheckpoint = null;
     this.failureReason = '';
+    this.aimControlMode = 'pointer';
+    this._wasFireDown = false;
     this.levelClearSequence = {
       active: false,
       timer: 0,
@@ -180,6 +182,8 @@ export class Game {
     this.lastEarnedStars = 0;
     this.lastCheckpoint = { ...level.spawn };
     this.failureReason = '';
+    this.aimControlMode = 'pointer';
+    this._wasFireDown = false;
     this.levelClearSequence.active = false;
     this.levelClearSequence.timer = 0;
   }
@@ -363,15 +367,41 @@ export class Game {
     }
 
     this.elapsedTime += dt;
+    this.theodolite.update(dt);
 
     const worldPointer = this.camera.screenToWorld(
       this.input.pointer.x,
       this.input.pointer.y
     );
-    this.theodolite.aimAt(this.player, worldPointer, this.entities.anchors);
 
-    if (this.input.pointer.justPressed) {
+    const aimCCW = this.input.isDown('KeyQ') || this.input.isDown('BracketLeft');
+    const aimCW = this.input.isDown('KeyE') || this.input.isDown('BracketRight');
+    const aimDelta = (aimCW ? 1 : 0) - (aimCCW ? 1 : 0);
+
+    if (this.input.pointer.moved || this.input.pointer.justPressed) {
+      this.aimControlMode = 'pointer';
+    }
+    if (aimDelta !== 0) {
+      this.aimControlMode = 'keyboard';
+      this.theodolite.adjustAngle(aimDelta * 1.85 * dt, this.player, this.entities.anchors);
+    } else if (this.aimControlMode === 'pointer') {
+      this.theodolite.aimAt(this.player, worldPointer, this.entities.anchors);
+    } else {
+      this.theodolite.adjustAngle(0, this.player, this.entities.anchors);
+    }
+
+    if (this.theodolite.newlyLocked) {
+      this.audio.playTone(940, 0.035, 'sine');
+    }
+
+    const fireDown = this.input.pointer.down || this.input.isDown('KeyF');
+    const firePressed = fireDown && !this._wasFireDown;
+    const fireReleased = !fireDown && this._wasFireDown;
+    this._wasFireDown = fireDown;
+
+    if (firePressed) {
       this.player.triggerInteractPulse();
+      this.theodolite.triggerRecoil();
       const latched = this.winch.fire(this.player, this.theodolite.angle, this.entities.anchors);
       if (latched && this.winch.attachedAnchor) {
         this.particles.emitBurst(
@@ -382,7 +412,7 @@ export class Game {
         );
       }
       this.audio.playTone(680, 0.06);
-    } else if (this.input.pointer.justReleased) {
+    } else if (fireReleased) {
       this.winch.release();
     }
 
@@ -420,7 +450,7 @@ export class Game {
     }
 
     this.player.updateAnimation(dt, {
-      isInteracting: Boolean(this.winch.attachedAnchor || this.input.pointer.down),
+      isInteracting: Boolean(this.winch.attachedAnchor || fireDown || aimDelta !== 0),
       aimAngle: this.theodolite.angle,
       justLanded,
       impactSpeed,

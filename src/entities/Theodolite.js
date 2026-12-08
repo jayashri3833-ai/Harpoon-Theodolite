@@ -1,108 +1,319 @@
 import { PALETTE, drawGear, drawGlow } from '../effects/Theme.js';
 
 /**
- * Copper-and-brass mechanical surveying instrument mounted on the player.
+ * Mechanical Winch-Tether Theodolite surveying instrument.
+ * Features rotating telescope, graduated degree dial, brass adjustment wheels,
+ * targeting reticle, projected swing trajectory, and live angle/distance telemetry.
  */
 export class Theodolite {
-  constructor() {
-    this.angle = 0;
-    this.range = 420;
+  constructor({ range = 420 } = {}) {
+    this.angle = -Math.PI / 4;
+    this.angleDegrees = 315;
+    this.range = range;
+    this.targetDistance = 220;
+    this.reticle = { x: 0, y: 0 };
     this.lockedAnchor = null;
+    this.alignment = 0;
+    this.newlyLocked = false;
+    this.recoil = 0;
+    this.pulseTime = 0;
   }
 
-  aimAt(player, worldPointer, anchors = []) {
-    this.angle = Math.atan2(worldPointer.y - player.y, worldPointer.x - player.x);
-    this.lockedAnchor = this._findBestAnchor(player, this.angle, anchors);
+  getOrigin(player) {
+    return {
+      x: player.x,
+      y: player.y - 4,
+    };
   }
 
-  _findBestAnchor(player, angle, anchors) {
+  triggerRecoil() {
+    this.recoil = 5;
+  }
+
+  update(dt) {
+    this.pulseTime += dt;
+    this.recoil = Math.max(0, this.recoil - 26 * dt);
+  }
+
+  aimAt(player, worldTarget, anchors = []) {
+    const origin = this.getOrigin(player);
+    const dx = worldTarget.x - origin.x;
+    const dy = worldTarget.y - origin.y;
+    const rawDist = Math.hypot(dx, dy);
+
+    if (rawDist > 2) {
+      this.angle = Math.atan2(dy, dx);
+    }
+    this.targetDistance = Math.min(rawDist, this.range);
+    this._syncTelemetry(origin, anchors);
+  }
+
+  adjustAngle(deltaRadians, player, anchors = [], distance = null) {
+    const origin = this.getOrigin(player);
+    this.angle = Math.atan2(
+      Math.sin(this.angle + deltaRadians),
+      Math.cos(this.angle + deltaRadians)
+    );
+    if (distance !== null) {
+      this.targetDistance = Math.max(48, Math.min(distance, this.range));
+    }
+    this._syncTelemetry(origin, anchors);
+  }
+
+  _syncTelemetry(origin, anchors) {
+    this.angleDegrees = ((this.angle * 180) / Math.PI + 360) % 360;
+
+    const prevLock = this.lockedAnchor;
+    const { anchor, alignment } = this._evaluateAnchors(origin, this.angle, anchors);
+    this.lockedAnchor = anchor;
+    this.alignment = alignment;
+    this.newlyLocked = Boolean(anchor && anchor !== prevLock);
+
+    if (anchor) {
+      this.reticle.x = anchor.x;
+      this.reticle.y = anchor.y;
+      this.targetDistance = Math.hypot(anchor.x - origin.x, anchor.y - origin.y);
+    } else {
+      const dist = Math.max(48, Math.min(this.targetDistance, this.range));
+      this.reticle.x = origin.x + Math.cos(this.angle) * dist;
+      this.reticle.y = origin.y + Math.sin(this.angle) * dist;
+    }
+  }
+
+  _evaluateAnchors(origin, angle, anchors) {
     let best = null;
     let bestScore = Infinity;
+    let bestAlignment = 0;
+
     const dirX = Math.cos(angle);
     const dirY = Math.sin(angle);
 
     for (const anchor of anchors) {
-      const dx = anchor.x - player.x;
-      const dy = anchor.y - player.y;
+      const dx = anchor.x - origin.x;
+      const dy = anchor.y - origin.y;
       const dist = Math.hypot(dx, dy);
       if (dist > this.range || dist < 16) {
         continue;
       }
       const dot = (dx / dist) * dirX + (dy / dist) * dirY;
-      if (dot > 0.85) {
-        const score = dist + (1 - dot) * 400;
+      if (dot > bestAlignment) {
+        bestAlignment = dot;
+      }
+      if (dot > 0.86) {
+        const score = dist + (1 - dot) * 450;
         if (score < bestScore) {
           bestScore = score;
           best = anchor;
         }
       }
     }
-    return best;
+
+    return { anchor: best, alignment: Math.max(0, bestAlignment) };
   }
 
   render(ctx, player) {
-    const originX = player.x;
-    const originY = player.y - 4;
+    const origin = this.getOrigin(player);
+    const isLocked = Boolean(this.lockedAnchor);
+    const distMeters = Math.round(this.targetDistance);
+    const degText = `${Math.round(this.angleDegrees)}°`;
 
     ctx.save();
 
-    // Target lock reticle around candidate anchor
-    if (this.lockedAnchor) {
-      const a = this.lockedAnchor;
-      const spin = performance.now() * 0.002;
-      drawGlow(ctx, a.x, a.y, 26, PALETTE.crystalCyan, 0.32);
+    // 1. Projected sightline and swing trajectory preview
+    this._renderSightlineAndTrajectory(ctx, origin, isLocked);
+
+    // 2. Targeting reticle & world telemetry pill
+    this._renderReticle(ctx, isLocked, degText, `${distMeters}m`);
+
+    // 3. Mechanical base, angular dial, adjustment wheels & rotating telescope
+    this._renderInstrument(ctx, origin, isLocked);
+
+    ctx.restore();
+  }
+
+  _renderSightlineAndTrajectory(ctx, origin, isLocked) {
+    const endX = this.reticle.x;
+    const endY = this.reticle.y;
+
+    // Predicted swing arc when locked onto an anchor
+    if (isLocked && this.lockedAnchor) {
+      const anchor = this.lockedAnchor;
+      const radius = Math.hypot(origin.x - anchor.x, origin.y - anchor.y);
+      const baseAngle = Math.atan2(origin.y - anchor.y, origin.x - anchor.x);
+
       ctx.save();
-      ctx.translate(a.x, a.y);
-      ctx.rotate(spin);
-      ctx.strokeStyle = PALETTE.crystalCyan;
-      ctx.lineWidth = 1.6;
-      ctx.setLineDash([5, 5]);
+      ctx.strokeStyle = 'rgba(216, 166, 74, 0.28)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 6]);
       ctx.beginPath();
-      ctx.arc(0, 0, 18, 0, Math.PI * 2);
+      ctx.arc(anchor.x, anchor.y, radius, baseAngle - 0.55, baseAngle + 0.55);
       ctx.stroke();
       ctx.restore();
     }
 
-    ctx.translate(originX, originY);
+    // Optical sightline beam
+    const sightGrad = ctx.createLinearGradient(origin.x, origin.y, endX, endY);
+    if (isLocked) {
+      sightGrad.addColorStop(0, PALETTE.crystalCyan);
+      sightGrad.addColorStop(0.6, PALETTE.brassBright);
+      sightGrad.addColorStop(1, PALETTE.crystalCyan);
+    } else {
+      sightGrad.addColorStop(0, 'rgba(98, 232, 255, 0.6)');
+      sightGrad.addColorStop(1, 'rgba(216, 166, 74, 0.18)');
+    }
 
-    // Graduated brass degree arc
-    ctx.strokeStyle = 'rgba(216, 166, 74, 0.45)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.arc(0, 0, 17, this.angle - 0.65, this.angle + 0.65);
-    ctx.stroke();
-
-    ctx.rotate(this.angle);
-
-    // Optical sightline laser guide
-    const sightGrad = ctx.createLinearGradient(16, 0, this.range, 0);
-    sightGrad.addColorStop(0, 'rgba(98, 232, 255, 0.55)');
-    sightGrad.addColorStop(1, 'rgba(98, 232, 255, 0)');
+    ctx.save();
     ctx.strokeStyle = sightGrad;
-    ctx.setLineDash([6, 6]);
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = isLocked ? 2.2 : 1.5;
+    ctx.setLineDash(isLocked ? [10, 4] : [6, 6]);
+    ctx.lineDashOffset = -this.pulseTime * (isLocked ? 48 : 20);
     ctx.beginPath();
-    ctx.moveTo(18, 0);
-    ctx.lineTo(this.range, 0);
+    ctx.moveTo(
+      origin.x + Math.cos(this.angle) * 20,
+      origin.y + Math.sin(this.angle) * 20
+    );
+    ctx.lineTo(endX, endY);
     ctx.stroke();
-    ctx.setLineDash([]);
+    ctx.restore();
+  }
 
-    // Small rotating brass cog on instrument mount
-    ctx.fillStyle = PALETTE.brassGold;
-    drawGear(ctx, 2, 0, 7, 4.5, 6, this.angle * 2);
+  _renderReticle(ctx, isLocked, degText, distText) {
+    const rx = this.reticle.x;
+    const ry = this.reticle.y;
+    const spin = this.pulseTime * (isLocked ? 2.2 : 0.7);
+    const radius = isLocked ? 19 + Math.sin(this.pulseTime * 7) * 1.5 : 13;
+
+    ctx.save();
+    if (isLocked) {
+      drawGlow(ctx, rx, ry, 30, PALETTE.crystalCyan, 0.42);
+    }
+
+    ctx.translate(rx, ry);
+    ctx.save();
+    ctx.rotate(spin);
+    ctx.strokeStyle = isLocked ? PALETTE.crystalCyan : PALETTE.brassGold;
+    ctx.lineWidth = isLocked ? 2 : 1.4;
+    ctx.setLineDash(isLocked ? [6, 4] : [4, 4]);
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // Cardinal aim ticks
+    ctx.strokeStyle = isLocked ? PALETTE.brassBright : PALETTE.cloudWhite;
+    ctx.lineWidth = 1.4;
+    const tickIn = isLocked ? 9 : 5;
+    const tickOut = isLocked ? 15 : 10;
+    ctx.beginPath();
+    ctx.moveTo(-tickOut, 0);
+    ctx.lineTo(-tickIn, 0);
+    ctx.moveTo(tickIn, 0);
+    ctx.lineTo(tickOut, 0);
+    ctx.moveTo(0, -tickOut);
+    ctx.lineTo(0, -tickIn);
+    ctx.moveTo(0, tickIn);
+    ctx.lineTo(0, tickOut);
+    ctx.stroke();
+
+    // Compact angle & distance indicator near reticle
+    const label = isLocked ? `LOCK ${degText} • ${distText}` : `${degText} • ${distText}`;
+    ctx.font = '600 11px Consolas, monospace';
+    const boxW = ctx.measureText(label).width + 12;
+    const boxX = -boxW / 2;
+    const boxY = -radius - 24;
+
+    ctx.fillStyle = 'rgba(16, 28, 53, 0.85)';
+    ctx.strokeStyle = isLocked ? PALETTE.crystalCyan : 'rgba(216, 166, 74, 0.7)';
+    ctx.lineWidth = 1;
+    ctx.fillRect(boxX, boxY, boxW, 17);
+    ctx.strokeRect(boxX, boxY, boxW, 17);
+
+    ctx.fillStyle = isLocked ? PALETTE.crystalCyan : PALETTE.cloudWhite;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, 0, boxY + 9);
+
+    ctx.restore();
+  }
+
+  _renderInstrument(ctx, origin, isLocked) {
+    ctx.save();
+    ctx.translate(origin.x, origin.y);
+
+    // Mechanical tripod/yoke base plate
+    ctx.fillStyle = PALETTE.copperDark;
+    ctx.strokeStyle = PALETTE.brassGold;
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(-7, 6);
+    ctx.lineTo(7, 6);
+    ctx.lineTo(4, -2);
+    ctx.lineTo(-4, -2);
+    ctx.closePath();
     ctx.fill();
+    ctx.stroke();
 
-    // Copper & brass telescope barrel
+    // Graduated angular measurement dial
+    const dialRadius = 21;
+    ctx.strokeStyle = isLocked ? PALETTE.crystalCyan : 'rgba(216, 166, 74, 0.65)';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.arc(0, 0, dialRadius, this.angle - 0.85, this.angle + 0.85);
+    ctx.stroke();
+
+    // Degree tick marks along dial
+    for (let step = -3; step <= 3; step += 1) {
+      const a = this.angle + step * 0.25;
+      const r0 = step === 0 ? dialRadius - 5 : dialRadius - 3;
+      const r1 = dialRadius + (step === 0 ? 3 : 1);
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
+      ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
+      ctx.stroke();
+    }
+
+    // Secondary brass adjustment wheel (rotates with aim angle)
+    ctx.fillStyle = PALETTE.copper;
+    ctx.strokeStyle = PALETTE.brassBright;
+    ctx.lineWidth = 1;
+    drawGear(ctx, -4, 3, 5.5, 3.6, 6, -this.angle * 4);
+    ctx.fill();
+    ctx.stroke();
+
+    // Rotate to sightline angle for barrel + primary vernier wheel
+    ctx.rotate(this.angle);
+    const kick = -this.recoil;
+
+    // Primary brass elevation adjustment wheel
+    ctx.fillStyle = PALETTE.brassGold;
+    ctx.strokeStyle = PALETTE.copperDark;
+    ctx.lineWidth = 1.1;
+    drawGear(ctx, 2, 0, 7.5, 4.8, 8, this.angle * 3);
+    ctx.fill();
+    ctx.stroke();
+
+    // Copper & brass sighting telescope barrel
     const barrelGrad = ctx.createLinearGradient(0, -4, 0, 4);
     barrelGrad.addColorStop(0, PALETTE.brassBright);
     barrelGrad.addColorStop(0.5, PALETTE.copper);
     barrelGrad.addColorStop(1, PALETTE.copperDark);
     ctx.fillStyle = barrelGrad;
-    ctx.fillRect(2, -3.5, 19, 7);
+    ctx.strokeStyle = PALETTE.brassGold;
+    ctx.lineWidth = 1;
+    ctx.fillRect(2 + kick, -3.6, 20, 7.2);
+    ctx.strokeRect(2 + kick, -3.6, 20, 7.2);
 
-    // Glowing cyan objective lens
-    ctx.fillStyle = PALETTE.crystalCyan;
-    ctx.fillRect(20, -2.5, 3, 5);
+    // Focusing collar & eyepiece
+    ctx.fillStyle = PALETTE.brassGold;
+    ctx.fillRect(-3 + kick, -2.5, 5, 5);
+    ctx.fillRect(13 + kick, -4.3, 3.5, 8.6);
+
+    // Objective lens glow
+    if (isLocked) {
+      drawGlow(ctx, 22 + kick, 0, 11, PALETTE.crystalCyan, 0.55);
+    }
+    ctx.fillStyle = isLocked ? PALETTE.cloudWhite : PALETTE.crystalCyan;
+    ctx.fillRect(21 + kick, -2.6, 3, 5.2);
 
     ctx.restore();
   }

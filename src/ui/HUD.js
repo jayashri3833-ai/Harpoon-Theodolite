@@ -1,7 +1,8 @@
 import { GameStates } from '../game/GameState.js';
 
 /**
- * In-game heads-up display showing level info, crystal count, timer, and pause trigger.
+ * In-game heads-up display showing sector info, crystal count, timer,
+ * and live Harpoon Theodolite angle/distance telemetry.
  */
 export class HUD {
   constructor(game) {
@@ -9,6 +10,7 @@ export class HUD {
     this.levelLabel = null;
     this.crystalLabel = null;
     this.timerLabel = null;
+    this.telemetryLabel = null;
   }
 
   mount(root) {
@@ -23,10 +25,14 @@ export class HUD {
 
     this.crystalLabel = document.createElement('span');
     this.crystalLabel.className = 'hud-crystals';
+
     this.timerLabel = document.createElement('span');
     this.timerLabel.className = 'hud-timer';
 
-    left.append(this.levelLabel, this.crystalLabel, this.timerLabel);
+    this.telemetryLabel = document.createElement('span');
+    this.telemetryLabel.className = 'hud-telemetry';
+
+    left.append(this.levelLabel, this.crystalLabel, this.timerLabel, this.telemetryLabel);
 
     const right = document.createElement('div');
     right.className = 'hud-group';
@@ -55,8 +61,15 @@ export class HUD {
     }
     const level = this.game.levelManager.currentLevel;
     const totalCrystals = level?.crystals.length ?? 0;
+    const theodolite = this.game.theodolite;
+    const deg = Math.round(theodolite.angleDegrees);
+    const dist = Math.round(theodolite.targetDistance);
+    const lockTag = theodolite.lockedAnchor ? ' [LOCK]' : '';
+
     this.levelLabel.textContent = `S${level?.number ?? 1}: ${level?.name ?? ''}`;
     this.crystalLabel.textContent = `Crystals: ${this.game.collectedCrystals}/${totalCrystals}`;
     this.timerLabel.textContent = `Time: ${this.game.elapsedTime.toFixed(1)}s`;
+    this.telemetryLabel.textContent = `Angle: ${deg}° | Dist: ${dist}m${lockTag}`;
+    this.telemetryLabel.classList.toggle('is-locked', Boolean(theodolite.lockedAnchor));
   }
 }

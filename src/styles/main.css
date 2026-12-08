@@ -330,6 +330,17 @@ body {
   color: var(--cloud-white);
 }
 
+.hud-telemetry {
+  color: var(--sky-blue);
+  border-left: 1px solid rgba(216, 166, 74, 0.35);
+  padding-left: 0.7rem;
+}
+
+.hud-telemetry.is-locked {
+  color: var(--crystal-cyan);
+  text-shadow: 0 0 8px rgba(98, 232, 255, 0.45);
+}
+
 .ui-card-wide {
   width: min(980px, 95%);
   max-height: 92%;

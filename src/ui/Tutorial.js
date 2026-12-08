@@ -29,8 +29,8 @@ export class Tutorial {
     const entries = [
       ['Move:', 'A / D or Left / Right Arrow'],
       ['Jump:', 'Space, W, or Up Arrow when grounded'],
-      ['Aim Theodolite:', 'Move mouse pointer toward a golden Anchor'],
-      ['Fire Harpoon Winch:', 'Hold Left Mouse Button to latch and swing'],
+      ['Aim Theodolite:', 'Move mouse or press Q / E ([ / ]) to rotate scope'],
+      ['Fire Harpoon Winch:', 'Hold Left Mouse Button or F to latch and swing'],
       ['Reel Cable:', 'W / S (or Up / Down) while tethered'],
       ['Quick Restart / Pause:', 'R to restart sector, Esc to pause'],
     ];

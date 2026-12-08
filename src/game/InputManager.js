@@ -14,6 +14,7 @@ export class InputManager {
       down: false,
       justPressed: false,
       justReleased: false,
+      moved: false,
     };
 
     this._onKeyDown = this._onKeyDown.bind(this);
@@ -61,12 +62,14 @@ export class InputManager {
     this.pointer.down = false;
     this.pointer.justPressed = false;
     this.pointer.justReleased = false;
+    this.pointer.moved = false;
   }
 
   endFrame() {
     this.keysJustPressed.clear();
     this.pointer.justPressed = false;
     this.pointer.justReleased = false;
+    this.pointer.moved = false;
   }
 
   _updatePointerCoords(event) {
@@ -76,6 +79,7 @@ export class InputManager {
     }
     this.pointer.x = ((event.clientX - rect.left) / rect.width) * this.logicalWidth;
     this.pointer.y = ((event.clientY - rect.top) / rect.height) * this.logicalHeight;
+    this.pointer.moved = true;
   }
 
   _onKeyDown(event) {
