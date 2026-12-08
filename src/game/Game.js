@@ -69,6 +69,13 @@ export class Game {
     this.collectedCrystals = 0;
     this.lastEarnedStars = 0;
     this.menuPanTime = 0;
+    this.lastCheckpoint = null;
+    this.failureReason = '';
+    this.levelClearSequence = {
+      active: false,
+      timer: 0,
+      duration: 0.55,
+    };
 
     this.transition = {
       phase: 'idle',
@@ -171,6 +178,10 @@ export class Game {
     this.elapsedTime = 0;
     this.collectedCrystals = 0;
     this.lastEarnedStars = 0;
+    this.lastCheckpoint = { ...level.spawn };
+    this.failureReason = '';
+    this.levelClearSequence.active = false;
+    this.levelClearSequence.timer = 0;
   }
 
   startLevel(levelNumber = 1) {
@@ -195,6 +206,25 @@ export class Game {
         this.state.set(GameStates.LEVEL_SELECT);
       });
     }
+  }
+
+  respawnAtCheckpoint() {
+    if (!this.lastCheckpoint || !this.player) {
+      this.restartLevel();
+      return;
+    }
+    this.transitionTo(() => {
+      this.player.x = this.lastCheckpoint.x;
+      this.player.y = this.lastCheckpoint.y;
+      this.player.vx = 0;
+      this.player.vy = 0;
+      this.player.grounded = false;
+      this.winch.release();
+      this.tether.reset();
+      this.camera.follow(this.player, 1);
+      this.state.set(GameStates.PLAYING);
+      this.audio.playTone(480, 0.08);
+    });
   }
 
   continueCampaign() {
@@ -327,6 +357,11 @@ export class Game {
       return;
     }
 
+    if (this.levelClearSequence.active) {
+      this._updateLevelClearSequence(dt, level);
+      return;
+    }
+
     this.elapsedTime += dt;
 
     const worldPointer = this.camera.screenToWorld(
@@ -336,6 +371,7 @@ export class Game {
     this.theodolite.aimAt(this.player, worldPointer, this.entities.anchors);
 
     if (this.input.pointer.justPressed) {
+      this.player.triggerInteractPulse();
       const latched = this.winch.fire(this.player, this.theodolite.angle, this.entities.anchors);
       if (latched && this.winch.attachedAnchor) {
         this.particles.emitBurst(
@@ -355,22 +391,44 @@ export class Game {
       return;
     }
 
-    this.player.handleInput(this.input, dt);
+    this.player.handleInput(this.input, dt, Boolean(this.winch.attachedAnchor));
+    if (this.player.justJumped) {
+      this.particles.emitBurst(this.player.x, this.player.y + this.player.height / 2, PALETTE.cloudWhite, 6);
+      this.audio.playTone(390, 0.05, 'sine');
+    }
+
     this.winch.update(this.player, this.input, dt);
 
-    this.physics.integrateBody(this.player, dt);
+    const { justLanded, impactSpeed } = this.physics.stepPlayer(
+      this.player,
+      dt,
+      this.entities.platforms,
+      this.collisions,
+      this.winch.attachedAnchor,
+      this.winch.ropeLength
+    );
+
     if (this.winch.attachedAnchor) {
-      this.physics.applyTetherConstraint(
-        this.player,
-        this.winch.attachedAnchor,
-        this.winch.ropeLength
-      );
       this.tether.update(this.player, this.winch.attachedAnchor);
     } else {
       this.tether.reset();
     }
 
-    this.collisions.resolvePlayerPlatforms(this.player, this.entities.platforms);
+    if (justLanded && impactSpeed > 110) {
+      this.particles.emitBurst(this.player.x, this.player.y + this.player.height / 2, PALETTE.cloudWhite, 7);
+      this.audio.playTone(210, 0.04, 'triangle');
+    }
+
+    this.player.updateAnimation(dt, {
+      isInteracting: Boolean(this.winch.attachedAnchor || this.input.pointer.down),
+      aimAngle: this.theodolite.angle,
+      justLanded,
+      impactSpeed,
+    });
+
+    if (this.collisions.isSafeStandingSpot(this.player, this.player.groundPlatform, this.entities.hazards)) {
+      this.lastCheckpoint = { x: this.player.x, y: this.player.y };
+    }
 
     for (const crystal of this.entities.crystals) {
       if (!crystal.collected && this.collisions.intersectsAABB(this.player.getBounds(), crystal.getBounds())) {
@@ -385,31 +443,36 @@ export class Game {
 
     for (const viaduct of this.entities.viaducts) {
       if (viaduct.active && this.collisions.intersectsAABB(this.player.getBounds(), viaduct.getBounds())) {
-        this._triggerGameOver();
+        this._triggerGameOver('Severed by an active optical viaduct beam.');
         return;
       }
     }
 
     for (const hazard of this.entities.hazards) {
       if (this.collisions.intersectsAABB(this.player.getBounds(), hazard.getBounds())) {
-        this._triggerGameOver();
+        this._triggerGameOver('Scorched by a thermal arc vent.');
         return;
       }
     }
 
-    if (this.player.y > level.worldHeight + 120) {
-      this._triggerGameOver();
+    if (this.player.y > level.worldHeight + 100) {
+      this._triggerGameOver('Fell into the open sky abyss.');
       return;
     }
 
     if (this.collisions.intersectsAABB(this.player.getBounds(), level.goal)) {
-      this.lastEarnedStars = this.saveManager.markLevelComplete(
-        level.number,
-        this.collectedCrystals,
-        this.entities.crystals.length
+      this.winch.release();
+      this.tether.reset();
+      this.player.triggerVictory();
+      this.levelClearSequence.active = true;
+      this.levelClearSequence.timer = 0;
+      this.particles.emitBurst(
+        level.goal.x + level.goal.width / 2,
+        level.goal.y + level.goal.height / 2,
+        PALETTE.crystalCyan,
+        18
       );
       this.audio.playTone(760, 0.14);
-      this.state.set(GameStates.VICTORY);
       return;
     }
 
@@ -420,7 +483,32 @@ export class Game {
     this.ui.hud.refresh();
   }
 
-  _triggerGameOver() {
+  _updateLevelClearSequence(dt, level) {
+    this.levelClearSequence.timer += dt;
+    const goalCx = level.goal.x + level.goal.width / 2;
+    const goalCy = level.goal.y + level.goal.height - this.player.height / 2 - 10;
+    this.player.x += (goalCx - this.player.x) * Math.min(1, 8 * dt);
+    this.player.y += (goalCy - this.player.y) * Math.min(1, 8 * dt);
+    this.player.updateAnimation(dt);
+
+    this.particles.update(dt);
+    this.backdrop.update(dt, this.logicalWidth);
+    this.weather.update(dt, this.logicalWidth, this.logicalHeight);
+    this.camera.follow(this.player, dt);
+
+    if (this.levelClearSequence.timer >= this.levelClearSequence.duration) {
+      this.levelClearSequence.active = false;
+      this.lastEarnedStars = this.saveManager.markLevelComplete(
+        level.number,
+        this.collectedCrystals,
+        this.entities.crystals.length
+      );
+      this.state.set(GameStates.VICTORY);
+    }
+  }
+
+  _triggerGameOver(reason = 'Re-anchor and try the traverse again.') {
+    this.failureReason = reason;
     if (this.saveManager.data.settings.screenShake) {
       this.camera.shake(8, 0.25);
     }

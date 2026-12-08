@@ -1,7 +1,8 @@
 import { GameStates } from '../game/GameState.js';
 
 /**
- * Displayed when the player hits a hazard, laser viaduct, or falls out of bounds.
+ * Displayed when the player hits a hazard, laser viaduct, or falls into a chasm.
+ * Offers both checkpoint recovery and full sector restart.
  */
 export class GameOverScreen {
   constructor(game) {
@@ -21,16 +22,29 @@ export class GameOverScreen {
 
     const subtitle = document.createElement('p');
     subtitle.className = 'ui-subtitle';
-    subtitle.textContent = 'Re-anchor and try the traverse again.';
+    subtitle.textContent =
+      this.game.failureReason || 'Re-anchor and try the traverse again.';
 
     const actions = document.createElement('div');
     actions.className = 'ui-actions';
 
+    if (this.game.lastCheckpoint) {
+      actions.appendChild(
+        this._btn('Return to Checkpoint', 'btn btn-primary', () => {
+          this.game.respawnAtCheckpoint();
+        })
+      );
+    }
+
     actions.append(
-      this._btn('Retry Sector', 'btn btn-primary', () => {
-        this.game.restartLevel();
-      }),
-      this._btn('Select Sector', 'btn', () => {
+      this._btn(
+        'Retry Sector',
+        this.game.lastCheckpoint ? 'btn' : 'btn btn-primary',
+        () => {
+          this.game.restartLevel();
+        }
+      ),
+      this._btn('Level Selection', 'btn', () => {
         this.game.state.set(GameStates.LEVEL_SELECT);
       }),
       this._btn('Main Menu', 'btn', () => {
@@ -48,7 +62,11 @@ export class GameOverScreen {
     btn.type = 'button';
     btn.className = className;
     btn.textContent = text;
-    btn.addEventListener('click', onClick);
+    btn.addEventListener('pointerenter', () => this.game.playMenuHover());
+    btn.addEventListener('click', () => {
+      this.game.playMenuClick();
+      onClick();
+    });
     return btn;
   }
 }
