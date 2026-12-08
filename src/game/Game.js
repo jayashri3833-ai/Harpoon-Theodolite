@@ -5,6 +5,7 @@ import { PhysicsEngine } from './PhysicsEngine.js';
 import { CollisionManager } from './CollisionManager.js';
 import { Camera } from './Camera.js';
 import { LevelManager } from './LevelManager.js';
+import { EntityManager } from './EntityManager.js';
 import { SaveManager } from './SaveManager.js';
 import { Player } from '../entities/Player.js';
 import { Theodolite } from '../entities/Theodolite.js';
@@ -25,25 +26,36 @@ import { Settings } from '../ui/Settings.js';
 import { Tutorial } from '../ui/Tutorial.js';
 import { Credits } from '../ui/Credits.js';
 
+export const LOGICAL_WIDTH = 1280;
+export const LOGICAL_HEIGHT = 720;
+
 /**
- * Root game coordinator connecting engine subsystems, entities, and UI screens.
+ * Root game coordinator connecting engine subsystems, entity management,
+ * DPR-aware rendering, scene transitions, and UI screens.
  */
 export class Game {
   constructor({ canvas, uiRoot }) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.uiRoot = uiRoot;
+    this.logicalWidth = LOGICAL_WIDTH;
+    this.logicalHeight = LOGICAL_HEIGHT;
+    this.dpr = 1;
 
     this.state = new GameState(GameStates.MENU);
     this.saveManager = new SaveManager();
-    this.input = new InputManager(canvas);
+    this.input = new InputManager(canvas, {
+      logicalWidth: this.logicalWidth,
+      logicalHeight: this.logicalHeight,
+    });
     this.physics = new PhysicsEngine();
     this.collisions = new CollisionManager();
     this.camera = new Camera({
-      viewportWidth: canvas.width,
-      viewportHeight: canvas.height,
+      viewportWidth: this.logicalWidth,
+      viewportHeight: this.logicalHeight,
     });
     this.levelManager = new LevelManager();
+    this.entities = new EntityManager();
     this.particles = new Particles();
     this.weather = new Weather();
     this.backdrop = new SkyBackdrop();
@@ -56,6 +68,14 @@ export class Game {
     this.elapsedTime = 0;
     this.collectedCrystals = 0;
     this.lastEarnedStars = 0;
+    this.menuPanTime = 0;
+
+    this.transition = {
+      phase: 'idle',
+      alpha: 0,
+      duration: 0.14,
+      onMidpoint: null,
+    };
 
     this.ui = {
       menu: new MainMenu(this),
@@ -69,16 +89,20 @@ export class Game {
       credits: new Credits(this),
     };
 
-    this.menuPanTime = 0;
-
     this.loop = new GameLoop({
       onUpdate: (dt) => this.update(dt),
-      onRender: () => this.render(),
+      onRender: (alpha) => this.render(alpha),
     });
+
+    this._onResize = this.resizeCanvas.bind(this);
+    this._onVisibilityChange = this._handleVisibilityChange.bind(this);
   }
 
   init() {
+    this.resizeCanvas();
     this.input.attach();
+    window.addEventListener('resize', this._onResize);
+    document.addEventListener('visibilitychange', this._onVisibilityChange);
     this.state.onChange(() => this.syncUI());
     this.loadLevel(1);
     this.syncUI();
@@ -91,11 +115,52 @@ export class Game {
   destroy() {
     this.loop.stop();
     this.input.detach();
+    window.removeEventListener('resize', this._onResize);
+    document.removeEventListener('visibilitychange', this._onVisibilityChange);
+  }
+
+  resizeCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    this.dpr = dpr;
+    const rect = this.canvas.getBoundingClientRect();
+    const cssWidth = rect.width > 0 ? rect.width : this.logicalWidth;
+    const cssHeight = rect.height > 0 ? rect.height : this.logicalHeight;
+
+    const targetWidth = Math.max(640, Math.round(cssWidth * dpr));
+    const targetHeight = Math.max(360, Math.round(cssHeight * dpr));
+
+    if (this.canvas.width !== targetWidth || this.canvas.height !== targetHeight) {
+      this.canvas.width = targetWidth;
+      this.canvas.height = targetHeight;
+    }
+
+    this.input.setLogicalSize(this.logicalWidth, this.logicalHeight);
+  }
+
+  _handleVisibilityChange() {
+    if (document.hidden) {
+      if (this.state.is(GameStates.PLAYING)) {
+        this.pause();
+      }
+    } else {
+      this.loop.resetClock();
+    }
+  }
+
+  transitionTo(onMidpoint) {
+    if (this.transition.phase !== 'idle') {
+      return;
+    }
+    this.transition.phase = 'out';
+    this.transition.alpha = 0;
+    this.transition.onMidpoint = onMidpoint;
+    this.input.reset();
   }
 
   loadLevel(levelNumber) {
     const level = this.levelManager.loadLevel(levelNumber);
     this.player = new Player(level.spawn);
+    this.entities.loadLevel(level, this.player);
     this.winch.release();
     this.tether.reset();
     this.particles.clear();
@@ -109,9 +174,11 @@ export class Game {
   }
 
   startLevel(levelNumber = 1) {
-    this.loadLevel(levelNumber);
-    this.state.set(GameStates.PLAYING);
-    this.audio.playTone(520, 0.08);
+    this.transitionTo(() => {
+      this.loadLevel(levelNumber);
+      this.state.set(GameStates.PLAYING);
+      this.audio.playTone(520, 0.08);
+    });
   }
 
   restartLevel() {
@@ -124,7 +191,9 @@ export class Game {
     if (this.levelManager.hasNextLevel()) {
       this.startLevel(current + 1);
     } else {
-      this.state.set(GameStates.LEVEL_SELECT);
+      this.transitionTo(() => {
+        this.state.set(GameStates.LEVEL_SELECT);
+      });
     }
   }
 
@@ -135,20 +204,34 @@ export class Game {
     this.startLevel(targetLevel);
   }
 
+  pause() {
+    if (this.state.is(GameStates.PLAYING)) {
+      this.input.reset();
+      this.state.set(GameStates.PAUSED);
+    }
+  }
+
+  resume() {
+    if (this.state.is(GameStates.PAUSED)) {
+      this.loop.resetClock();
+      this.state.set(GameStates.PLAYING);
+    }
+  }
+
+  togglePause() {
+    if (this.state.is(GameStates.PLAYING)) {
+      this.pause();
+    } else if (this.state.is(GameStates.PAUSED)) {
+      this.resume();
+    }
+  }
+
   playMenuClick() {
     this.audio.playTone(580, 0.05, 'triangle');
   }
 
   playMenuHover() {
     this.audio.playTone(420, 0.025, 'sine');
-  }
-
-  togglePause() {
-    if (this.state.is(GameStates.PLAYING)) {
-      this.state.set(GameStates.PAUSED);
-    } else if (this.state.is(GameStates.PAUSED)) {
-      this.state.set(GameStates.PLAYING);
-    }
   }
 
   syncUI() {
@@ -189,27 +272,53 @@ export class Game {
   }
 
   update(dt) {
-    if (this.input.wasPressed('Escape')) {
+    this._updateTransition(dt);
+
+    if (this.transition.phase === 'idle' && (this.input.wasPressed('Escape') || this.input.wasPressed('KeyP'))) {
       if (this.state.is(GameStates.PLAYING) || this.state.is(GameStates.PAUSED)) {
         this.togglePause();
       }
     }
 
-    if (this.state.is(GameStates.PLAYING)) {
+    if (this.state.is(GameStates.PLAYING) && this.transition.phase === 'idle') {
       this._updateGameplay(dt);
-    } else {
+    } else if (!this.state.is(GameStates.PAUSED)) {
       this.menuPanTime += dt;
       const level = this.levelManager.currentLevel;
-      if (level && !this.state.is(GameStates.PAUSED)) {
-        const maxPan = Math.max(0, level.worldWidth - this.canvas.width);
+      if (level) {
+        const maxPan = Math.max(0, level.worldWidth - this.logicalWidth);
         this.camera.x = ((Math.sin(this.menuPanTime * 0.14 - Math.PI / 2) + 1) * 0.5) * maxPan;
-        this.camera.y = Math.max(0, level.worldHeight - this.canvas.height);
+        this.camera.y = Math.max(0, level.worldHeight - this.logicalHeight);
       }
-      this.backdrop.update(dt, this.canvas.width);
-      this.weather.update(dt, this.canvas.width, this.canvas.height);
+      this.backdrop.update(dt, this.logicalWidth);
+      this.weather.update(dt, this.logicalWidth, this.logicalHeight);
     }
 
     this.input.endFrame();
+  }
+
+  _updateTransition(dt) {
+    if (this.transition.phase === 'idle') {
+      return;
+    }
+
+    const step = dt / this.transition.duration;
+    if (this.transition.phase === 'out') {
+      this.transition.alpha = Math.min(1, this.transition.alpha + step);
+      if (this.transition.alpha >= 1) {
+        const callback = this.transition.onMidpoint;
+        this.transition.onMidpoint = null;
+        if (callback) {
+          callback();
+        }
+        this.transition.phase = 'in';
+      }
+    } else if (this.transition.phase === 'in') {
+      this.transition.alpha = Math.max(0, this.transition.alpha - step);
+      if (this.transition.alpha <= 0) {
+        this.transition.phase = 'idle';
+      }
+    }
   }
 
   _updateGameplay(dt) {
@@ -224,10 +333,10 @@ export class Game {
       this.input.pointer.x,
       this.input.pointer.y
     );
-    this.theodolite.aimAt(this.player, worldPointer, level.anchors);
+    this.theodolite.aimAt(this.player, worldPointer, this.entities.anchors);
 
     if (this.input.pointer.justPressed) {
-      const latched = this.winch.fire(this.player, this.theodolite.angle, level.anchors);
+      const latched = this.winch.fire(this.player, this.theodolite.angle, this.entities.anchors);
       if (latched && this.winch.attachedAnchor) {
         this.particles.emitBurst(
           this.winch.attachedAnchor.x,
@@ -261,26 +370,27 @@ export class Game {
       this.tether.reset();
     }
 
-    this.collisions.resolvePlayerPlatforms(this.player, level.platforms);
+    this.collisions.resolvePlayerPlatforms(this.player, this.entities.platforms);
 
-    for (const crystal of level.crystals) {
+    for (const crystal of this.entities.crystals) {
       if (!crystal.collected && this.collisions.intersectsAABB(this.player.getBounds(), crystal.getBounds())) {
         crystal.collect();
         this.collectedCrystals += 1;
-        this.particles.emitBurst(crystal.x, crystal.y, '#4cc9f0', 12);
+        this.particles.emitBurst(crystal.x, crystal.y, PALETTE.crystalCyan, 12);
         this.audio.playTone(880, 0.08);
       }
     }
 
-    for (const viaduct of level.viaducts) {
-      viaduct.update(dt);
+    this.entities.update(dt);
+
+    for (const viaduct of this.entities.viaducts) {
       if (viaduct.active && this.collisions.intersectsAABB(this.player.getBounds(), viaduct.getBounds())) {
         this._triggerGameOver();
         return;
       }
     }
 
-    for (const hazard of level.hazards) {
+    for (const hazard of this.entities.hazards) {
       if (this.collisions.intersectsAABB(this.player.getBounds(), hazard.getBounds())) {
         this._triggerGameOver();
         return;
@@ -296,7 +406,7 @@ export class Game {
       this.lastEarnedStars = this.saveManager.markLevelComplete(
         level.number,
         this.collectedCrystals,
-        level.crystals.length
+        this.entities.crystals.length
       );
       this.audio.playTone(760, 0.14);
       this.state.set(GameStates.VICTORY);
@@ -304,8 +414,8 @@ export class Game {
     }
 
     this.particles.update(dt);
-    this.backdrop.update(dt, this.canvas.width);
-    this.weather.update(dt, this.canvas.width, this.canvas.height);
+    this.backdrop.update(dt, this.logicalWidth);
+    this.weather.update(dt, this.logicalWidth, this.logicalHeight);
     this.camera.follow(this.player, dt);
     this.ui.hud.refresh();
   }
@@ -320,9 +430,13 @@ export class Game {
 
   render() {
     const ctx = this.ctx;
-    const { width, height } = this.canvas;
+    const width = this.logicalWidth;
+    const height = this.logicalHeight;
     const level = this.levelManager.currentLevel;
 
+    const scaleX = this.canvas.width / width;
+    const scaleY = this.canvas.height / height;
+    ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
     ctx.clearRect(0, 0, width, height);
 
     this.backdrop.render(
@@ -336,36 +450,26 @@ export class Game {
     if (level) {
       ctx.save();
       this.camera.applyTransform(ctx);
-
       this._renderGoalBeacon(ctx, level.goal);
-      for (const platform of level.platforms) {
-        platform.render(ctx);
-      }
-      for (const anchor of level.anchors) {
-        anchor.render(ctx);
-      }
-      for (const crystal of level.crystals) {
-        crystal.render(ctx);
-      }
-      for (const viaduct of level.viaducts) {
-        viaduct.render(ctx);
-      }
-      for (const hazard of level.hazards) {
-        hazard.render(ctx);
-      }
-      if (this.winch.attachedAnchor) {
-        this.tether.render(ctx);
-      }
-      if (this.player) {
-        this.player.render(ctx);
-        this.theodolite.render(ctx, this.player);
-      }
-      this.particles.render(ctx);
+      this.entities.renderWorld(ctx, {
+        tether: this.tether,
+        theodolite: this.theodolite,
+        winch: this.winch,
+        particles: this.particles,
+      });
       ctx.restore();
     }
 
     this.weather.render(ctx);
     this.backdrop.renderVignette(ctx, width, height);
+
+    if (this.transition.phase !== 'idle' && this.transition.alpha > 0) {
+      ctx.save();
+      ctx.globalAlpha = this.transition.alpha;
+      ctx.fillStyle = PALETTE.deepNavy;
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
+    }
   }
 
   _renderGoalBeacon(ctx, goal) {
@@ -376,7 +480,6 @@ export class Game {
     ctx.save();
     drawGlow(ctx, cx, cy, 62, PALETTE.crystalCyan, 0.35);
 
-    // Glowing blue optical portal field
     const fieldGrad = ctx.createLinearGradient(goal.x, goal.y, goal.x, goal.y + goal.height);
     fieldGrad.addColorStop(0, 'rgba(98, 232, 255, 0.45)');
     fieldGrad.addColorStop(1, 'rgba(86, 185, 232, 0.14)');
@@ -386,18 +489,15 @@ export class Game {
     ctx.fillRect(goal.x, goal.y, goal.width, goal.height);
     ctx.strokeRect(goal.x, goal.y, goal.width, goal.height);
 
-    // Copper base pedestal
     ctx.fillStyle = PALETTE.copper;
     ctx.fillRect(goal.x - 4, goal.y + goal.height - 10, goal.width + 8, 10);
     ctx.strokeRect(goal.x - 4, goal.y + goal.height - 10, goal.width + 8, 10);
 
-    // Rotating brass astrolabe gear ring
     ctx.strokeStyle = PALETTE.brassBright;
     ctx.lineWidth = 1.6;
     drawGear(ctx, cx, cy - 4, 18, 14, 10, t);
     ctx.stroke();
 
-    // Floating crystal core
     ctx.fillStyle = PALETTE.crystalCyan;
     ctx.beginPath();
     ctx.arc(cx, cy - 4, 6, 0, Math.PI * 2);

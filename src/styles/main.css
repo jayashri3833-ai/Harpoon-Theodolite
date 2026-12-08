@@ -45,8 +45,6 @@ body {
 #game-canvas {
   width: min(100vw, calc(100vh * 16 / 9));
   height: min(100vh, calc(100vw * 9 / 16));
-  max-width: 1280px;
-  max-height: 720px;
   display: block;
   background: var(--navy-deep);
   border: 2px solid rgba(216, 166, 74, 0.55);
@@ -60,8 +58,6 @@ body {
   position: absolute;
   width: min(100vw, calc(100vh * 16 / 9));
   height: min(100vh, calc(100vw * 9 / 16));
-  max-width: 1280px;
-  max-height: 720px;
   pointer-events: none;
 }
 

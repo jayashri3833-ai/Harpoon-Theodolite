@@ -1,14 +1,16 @@
 /**
- * Tracks keyboard and pointer state relative to the game canvas.
+ * Tracks keyboard and pointer state mapped into the logical game viewport.
  */
 export class InputManager {
-  constructor(canvas) {
+  constructor(canvas, { logicalWidth = 1280, logicalHeight = 720 } = {}) {
     this.canvas = canvas;
+    this.logicalWidth = logicalWidth;
+    this.logicalHeight = logicalHeight;
     this.keysDown = new Set();
     this.keysJustPressed = new Set();
     this.pointer = {
-      x: canvas.width / 2,
-      y: canvas.height / 2,
+      x: logicalWidth / 2,
+      y: logicalHeight / 2,
       down: false,
       justPressed: false,
       justReleased: false,
@@ -20,6 +22,11 @@ export class InputManager {
     this._onPointerDown = this._onPointerDown.bind(this);
     this._onPointerUp = this._onPointerUp.bind(this);
     this._onBlur = this._onBlur.bind(this);
+  }
+
+  setLogicalSize(width, height) {
+    this.logicalWidth = width;
+    this.logicalHeight = height;
   }
 
   attach() {
@@ -48,6 +55,14 @@ export class InputManager {
     return this.keysJustPressed.has(code);
   }
 
+  reset() {
+    this.keysDown.clear();
+    this.keysJustPressed.clear();
+    this.pointer.down = false;
+    this.pointer.justPressed = false;
+    this.pointer.justReleased = false;
+  }
+
   endFrame() {
     this.keysJustPressed.clear();
     this.pointer.justPressed = false;
@@ -59,8 +74,8 @@ export class InputManager {
     if (rect.width === 0 || rect.height === 0) {
       return;
     }
-    this.pointer.x = ((event.clientX - rect.left) / rect.width) * this.canvas.width;
-    this.pointer.y = ((event.clientY - rect.top) / rect.height) * this.canvas.height;
+    this.pointer.x = ((event.clientX - rect.left) / rect.width) * this.logicalWidth;
+    this.pointer.y = ((event.clientY - rect.top) / rect.height) * this.logicalHeight;
   }
 
   _onKeyDown(event) {
@@ -91,8 +106,6 @@ export class InputManager {
   }
 
   _onBlur() {
-    this.keysDown.clear();
-    this.keysJustPressed.clear();
-    this.pointer.down = false;
+    this.reset();
   }
 }

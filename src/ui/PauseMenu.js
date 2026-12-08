@@ -1,7 +1,7 @@
 import { GameStates } from '../game/GameState.js';
 
 /**
- * Pause modal allowing resume, restart, settings, or returning to main menu.
+ * Pause modal allowing resume, restart, or returning to main menu.
  */
 export class PauseMenu {
   constructor(game) {
@@ -24,13 +24,15 @@ export class PauseMenu {
 
     actions.append(
       this._btn('Resume', 'btn btn-primary', () => {
-        this.game.state.set(GameStates.PLAYING);
+        this.game.resume();
       }),
       this._btn('Restart Sector', 'btn', () => {
         this.game.restartLevel();
       }),
       this._btn('Main Menu', 'btn', () => {
-        this.game.state.set(GameStates.MENU);
+        this.game.transitionTo(() => {
+          this.game.state.set(GameStates.MENU);
+        });
       })
     );
 
@@ -44,7 +46,11 @@ export class PauseMenu {
     btn.type = 'button';
     btn.className = className;
     btn.textContent = text;
-    btn.addEventListener('click', onClick);
+    btn.addEventListener('pointerenter', () => this.game.playMenuHover());
+    btn.addEventListener('click', () => {
+      this.game.playMenuClick();
+      onClick();
+    });
     return btn;
   }
 }
