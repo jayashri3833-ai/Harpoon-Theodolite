@@ -26,10 +26,12 @@ export const Level4 = {
     { x: 1720, y: 360, width: 220, height: 48 },
   ],
   anchors: [
-    { x: 410, y: 360 },
-    { x: 860, y: 280 },
-    { x: 1320, y: 200 },
-    { x: 1660, y: 160 },
+    { id: 'l4-a1', x: 410, y: 360, type: 'fixed' },
+    { id: 'l4-a2', x: 860, y: 280, type: 'moving', dx: 0, dy: 48, speed: 1.5 },
+    { id: 'l4-a3', x: 1320, y: 200, type: 'temporary', duration: 2.5, respawnDelay: 3.0 },
+    { id: 'l4-a4', x: 1660, y: 160, type: 'reinforced' },
+    { id: 'l4-c1', x: 725, y: 565, type: 'crystal' },
+    { id: 'l4-c2', x: 990, y: 465, type: 'crystal' },
   ],
   crystals: [
     { x: 410, y: 480 },

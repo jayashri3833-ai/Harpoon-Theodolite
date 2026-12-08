@@ -1,5 +1,6 @@
 /**
- * Provides AABB and axis-separated platform collision detection and resolution.
+ * Provides AABB, axis-separated platform resolution, walkable laser bridge collision,
+ * and segment-vs-AABB occlusion checks.
  */
 export class CollisionManager {
   intersectsAABB(a, b) {
@@ -52,6 +53,33 @@ export class CollisionManager {
     }
   }
 
+  /**
+   * Resolves player landing and walking across active glowing blue laser bridges.
+   */
+  resolveLaserBridges(player, prevFootY, viaducts = []) {
+    if (player.vy < 0) {
+      return;
+    }
+
+    const currFootY = player.y + player.height / 2;
+    for (const viaduct of viaducts) {
+      if (typeof viaduct.isWalkableBridge !== 'function' || !viaduct.isWalkableBridge()) {
+        continue;
+      }
+      const surfaceY = viaduct.getSurfaceYAt(player.x);
+      if (surfaceY === null) {
+        continue;
+      }
+      if (prevFootY <= surfaceY + 12 && currFootY >= surfaceY - 2) {
+        player.y = surfaceY - player.height / 2;
+        player.vy = 0;
+        player.grounded = true;
+        player.groundPlatform = viaduct;
+        return;
+      }
+    }
+  }
+
   resolvePlayerPlatforms(player, platforms) {
     player.grounded = false;
     player.groundPlatform = null;
@@ -60,7 +88,7 @@ export class CollisionManager {
   }
 
   isSafeStandingSpot(player, platform, hazards = []) {
-    if (!player.grounded || !platform) {
+    if (!player.grounded || !platform || platform.mode === 'bridge') {
       return false;
     }
     const margin = player.width * 0.65;
@@ -79,5 +107,23 @@ export class CollisionManager {
       }
     }
     return true;
+  }
+
+  segmentIntersectsRect(x1, y1, x2, y2, rect) {
+    const steps = Math.max(8, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 16));
+    for (let i = 1; i < steps; i += 1) {
+      const t = i / steps;
+      const sx = x1 + (x2 - x1) * t;
+      const sy = y1 + (y2 - y1) * t;
+      if (
+        sx >= rect.x &&
+        sx <= rect.x + rect.width &&
+        sy >= rect.y &&
+        sy <= rect.y + rect.height
+      ) {
+        return true;
+      }
+    }
+    return false;
   }
 }

@@ -31,6 +31,7 @@ export class Tutorial {
       ['Jump:', 'Space, W, or Up Arrow when grounded'],
       ['Aim Theodolite:', 'Move mouse or press Q / E ([ / ]) to rotate scope'],
       ['Fire Harpoon Winch:', 'Hold Left Mouse Button or F to latch and swing'],
+      ['Pair Laser Bridges:', 'Right Click or G/B on two Crystal/paired Anchors'],
       ['Reel Cable:', 'W / S (or Up / Down) while tethered'],
       ['Quick Restart / Pause:', 'R to restart sector, Esc to pause'],
     ];

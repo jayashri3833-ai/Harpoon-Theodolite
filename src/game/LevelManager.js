@@ -7,7 +7,7 @@ import { Level6 } from '../levels/Level6.js';
 import { Platform } from '../entities/Platform.js';
 import { Anchor } from '../entities/Anchor.js';
 import { Crystal } from '../entities/Crystal.js';
-import { LaserViaduct } from '../entities/LaserViaduct.js';
+import { LaserViaduct, ViaductModes } from '../entities/LaserViaduct.js';
 import { Hazards } from '../entities/Hazards.js';
 
 const LEVEL_CATALOG = [Level1, Level2, Level3, Level4, Level5, Level6];
@@ -40,6 +40,22 @@ export class LevelManager {
     this.currentIndex = index;
     const def = this.levels[index];
 
+    const anchors = def.anchors.map((a, idx) => new Anchor({ id: a.id || `a-${idx + 1}`, ...a }));
+    const anchorById = new Map(anchors.map((a) => [a.id, a]));
+    const hazardViaducts = (def.viaducts || []).map((v) => new LaserViaduct(v));
+    const bridgeViaducts = (def.bridges || [])
+      .map(([idA, idB]) => {
+        const anchorA = anchorById.get(idA);
+        const anchorB = anchorById.get(idB);
+        if (!anchorA || !anchorB) {
+          return null;
+        }
+        anchorA.paired = true;
+        anchorB.paired = true;
+        return new LaserViaduct({ mode: ViaductModes.BRIDGE, anchorA, anchorB });
+      })
+      .filter(Boolean);
+
     this.currentLevel = {
       number: index + 1,
       id: def.id,
@@ -54,9 +70,9 @@ export class LevelManager {
       spawn: { ...def.spawn },
       goal: { ...def.goal },
       platforms: def.platforms.map((p) => new Platform(p)),
-      anchors: def.anchors.map((a) => new Anchor(a)),
+      anchors,
       crystals: def.crystals.map((c) => new Crystal(c)),
-      viaducts: (def.viaducts || []).map((v) => new LaserViaduct(v)),
+      viaducts: [...hazardViaducts, ...bridgeViaducts],
       hazards: (def.hazards || []).map((h) => new Hazards(h)),
     };
 

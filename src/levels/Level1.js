@@ -25,10 +25,13 @@ export const Level1 = {
     { x: 1300, y: 500, width: 260, height: 48 },
   ],
   anchors: [
-    { x: 430, y: 310 },
-    { x: 830, y: 270 },
-    { x: 1230, y: 280 },
+    { id: 'l1-a1', x: 430, y: 310, type: 'fixed' },
+    { id: 'l1-a2', x: 830, y: 270, type: 'crystal' },
+    { id: 'l1-a3', x: 1230, y: 280, type: 'crystal' },
+    { id: 'l1-b1', x: 355, y: 540, type: 'crystal' },
+    { id: 'l1-b2', x: 505, y: 505, type: 'fixed' },
   ],
+  bridges: [['l1-b1', 'l1-b2']],
   crystals: [
     { x: 430, y: 420 },
     { x: 830, y: 380 },

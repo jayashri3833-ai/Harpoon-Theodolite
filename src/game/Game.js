@@ -8,6 +8,8 @@ import { LevelManager } from './LevelManager.js';
 import { EntityManager } from './EntityManager.js';
 import { SaveManager } from './SaveManager.js';
 import { Player } from '../entities/Player.js';
+import { AnchorTypes } from '../entities/Anchor.js';
+import { ViaductModes, LaserViaduct } from '../entities/LaserViaduct.js';
 import { Theodolite } from '../entities/Theodolite.js';
 import { Winch } from '../entities/Winch.js';
 import { Tether } from '../entities/Tether.js';
@@ -73,6 +75,11 @@ export class Game {
     this.failureReason = '';
     this.aimControlMode = 'pointer';
     this._wasFireDown = false;
+    this.tensionBeepTimer = 0;
+    this.tetherFeedbackTimer = 0;
+    this.tetherFeedbackText = '';
+    this.selectedPairAnchor = null;
+    this.invalidConnectionEffect = null;
     this.levelClearSequence = {
       active: false,
       timer: 0,
@@ -170,7 +177,7 @@ export class Game {
     const level = this.levelManager.loadLevel(levelNumber);
     this.player = new Player(level.spawn);
     this.entities.loadLevel(level, this.player);
-    this.winch.release();
+    this.winch.reset();
     this.tether.reset();
     this.particles.clear();
     this.weather.setMode(level.weather);
@@ -184,6 +191,11 @@ export class Game {
     this.failureReason = '';
     this.aimControlMode = 'pointer';
     this._wasFireDown = false;
+    this.tensionBeepTimer = 0;
+    this.tetherFeedbackTimer = 0;
+    this.tetherFeedbackText = '';
+    this.selectedPairAnchor = null;
+    this.invalidConnectionEffect = null;
     this.levelClearSequence.active = false;
     this.levelClearSequence.timer = 0;
   }
@@ -223,7 +235,7 @@ export class Game {
       this.player.vx = 0;
       this.player.vy = 0;
       this.player.grounded = false;
-      this.winch.release();
+      this.winch.reset();
       this.tether.reset();
       this.camera.follow(this.player, 1);
       this.state.set(GameStates.PLAYING);
@@ -402,18 +414,28 @@ export class Game {
     if (firePressed) {
       this.player.triggerInteractPulse();
       this.theodolite.triggerRecoil();
-      const latched = this.winch.fire(this.player, this.theodolite.angle, this.entities.anchors);
-      if (latched && this.winch.attachedAnchor) {
-        this.particles.emitBurst(
-          this.winch.attachedAnchor.x,
-          this.winch.attachedAnchor.y,
-          PALETTE.brassBright,
-          10
+      if (this.theodolite.hoveredExpiredAnchor && !this.theodolite.lockedAnchor) {
+        this.theodolite.hoveredExpiredAnchor.triggerInvalidFlash();
+        this._triggerInvalidFeedback('TEMPORARY ANCHOR RECHARGING');
+      } else {
+        this.winch.fire(
+          this.player,
+          this.theodolite.angle,
+          this.entities.anchors,
+          this.theodolite.lockedAnchor
         );
+        this.audio.playTone(520, 0.05, 'triangle');
       }
-      this.audio.playTone(680, 0.06);
     } else if (fireReleased) {
       this.winch.release();
+    }
+
+    if (
+      this.input.pointer.rightJustPressed ||
+      this.input.wasPressed('KeyG') ||
+      this.input.wasPressed('KeyB')
+    ) {
+      this._handleAnchorSelectionAndPairing(worldPointer);
     }
 
     if (this.input.wasPressed('KeyR')) {
@@ -429,19 +451,72 @@ export class Game {
 
     this.winch.update(this.player, this.input, dt);
 
+    if (this.winch.justConnected && this.winch.attachedAnchor) {
+      this.tether.triggerConnectionPulse(this.winch.attachedAnchor);
+      this.particles.emitBurst(
+        this.winch.attachedAnchor.x,
+        this.winch.attachedAnchor.y,
+        PALETTE.crystalCyan,
+        12
+      );
+      this.audio.playTone(740, 0.06, 'triangle');
+      this.audio.playTone(1040, 0.05, 'sine');
+      this.tetherFeedbackText = 'ANCHOR CONNECTED';
+      this.tetherFeedbackTimer = 0.9;
+    }
+
+    if (this.winch.justSnapped) {
+      const snap = this.winch.lastSnapPoint;
+      if (snap) {
+        this.tether.triggerSnapEffect(
+          this.player.x,
+          this.player.y - 4,
+          snap.anchorX,
+          snap.anchorY
+        );
+        this.particles.emitBurst(snap.x, snap.y, PALETTE.dangerRed, 14);
+      }
+      if (this.saveManager.data.settings.screenShake) {
+        this.camera.shake(5, 0.18);
+      }
+      this.audio.playTone(165, 0.14, 'sawtooth');
+      this.tetherFeedbackText = 'CABLE SNAPPED!';
+      this.tetherFeedbackTimer = 1.1;
+    }
+
     const { justLanded, impactSpeed } = this.physics.stepPlayer(
       this.player,
       dt,
       this.entities.platforms,
       this.collisions,
-      this.winch.attachedAnchor,
-      this.winch.ropeLength
+      this.winch,
+      this.entities.viaducts
     );
 
-    if (this.winch.attachedAnchor) {
-      this.tether.update(this.player, this.winch.attachedAnchor);
+    this.tether.update(this.player, this.winch, dt);
+
+    if (this.invalidConnectionEffect) {
+      this.invalidConnectionEffect.timer += dt;
+      if (this.invalidConnectionEffect.timer >= this.invalidConnectionEffect.duration) {
+        this.invalidConnectionEffect = null;
+      }
+    }
+
+    if (this.tetherFeedbackTimer > 0) {
+      this.tetherFeedbackTimer = Math.max(0, this.tetherFeedbackTimer - dt);
+    }
+
+    if (this.winch.isWarning && this.winch.attachedAnchor) {
+      this.tensionBeepTimer -= dt;
+      if (this.tensionBeepTimer <= 0) {
+        this.tensionBeepTimer = 0.24;
+        this.audio.playTone(860, 0.04, 'square');
+        const midX = (this.player.x + this.winch.attachedAnchor.x) * 0.5;
+        const midY = (this.player.y + this.winch.attachedAnchor.y) * 0.5;
+        this.particles.emitBurst(midX, midY, PALETTE.dangerRed, 4);
+      }
     } else {
-      this.tether.reset();
+      this.tensionBeepTimer = 0;
     }
 
     if (justLanded && impactSpeed > 110) {
@@ -472,7 +547,11 @@ export class Game {
     this.entities.update(dt);
 
     for (const viaduct of this.entities.viaducts) {
-      if (viaduct.active && this.collisions.intersectsAABB(this.player.getBounds(), viaduct.getBounds())) {
+      if (
+        viaduct.mode !== ViaductModes.BRIDGE &&
+        viaduct.active &&
+        this.collisions.intersectsAABB(this.player.getBounds(), viaduct.getBounds())
+      ) {
         this._triggerGameOver('Severed by an active optical viaduct beam.');
         return;
       }
@@ -491,7 +570,7 @@ export class Game {
     }
 
     if (this.collisions.intersectsAABB(this.player.getBounds(), level.goal)) {
-      this.winch.release();
+      this.winch.reset();
       this.tether.reset();
       this.player.triggerVictory();
       this.levelClearSequence.active = true;
@@ -537,6 +616,143 @@ export class Game {
     }
   }
 
+  _handleAnchorSelectionAndPairing(worldPointer) {
+    const candidate =
+      this.theodolite.findAnchorNearPoint(worldPointer, this.entities.anchors, 48) ||
+      this.theodolite.lockedAnchor ||
+      this.theodolite.hoveredExpiredAnchor;
+
+    if (!candidate) {
+      if (this.selectedPairAnchor) {
+        this.selectedPairAnchor.selected = false;
+        this.selectedPairAnchor = null;
+      }
+      this._triggerInvalidFeedback('NO ANCHOR SELECTED');
+      return;
+    }
+
+    if (candidate.isAvailable && !candidate.isAvailable()) {
+      candidate.triggerInvalidFlash();
+      this._triggerInvalidFeedback('TEMPORARY ANCHOR EXPIRED');
+      return;
+    }
+
+    if (!this.selectedPairAnchor) {
+      this.selectedPairAnchor = candidate;
+      candidate.selected = true;
+      this.particles.emitBurst(candidate.x, candidate.y, PALETTE.crystalCyan, 8);
+      this.audio.playTone(720, 0.05, 'sine');
+      this.tetherFeedbackText = `SELECTED ${candidate.type.toUpperCase()} ANCHOR`;
+      this.tetherFeedbackTimer = 1.2;
+      return;
+    }
+
+    const first = this.selectedPairAnchor;
+    if (first === candidate) {
+      first.selected = false;
+      this.selectedPairAnchor = null;
+      this.tetherFeedbackText = 'SELECTION CLEARED';
+      this.tetherFeedbackTimer = 0.7;
+      return;
+    }
+
+    const validation = this.validateAnchorPair(first, candidate);
+    first.selected = false;
+    this.selectedPairAnchor = null;
+
+    if (!validation.valid) {
+      first.triggerInvalidFlash();
+      candidate.triggerInvalidFlash();
+      this.invalidConnectionEffect = {
+        x1: first.x,
+        y1: first.y,
+        x2: candidate.x,
+        y2: candidate.y,
+        timer: 0,
+        duration: 0.65,
+      };
+      this._triggerInvalidFeedback(validation.reason);
+      return;
+    }
+
+    first.paired = true;
+    candidate.paired = true;
+    const bridge = new LaserViaduct({
+      mode: ViaductModes.BRIDGE,
+      anchorA: first,
+      anchorB: candidate,
+    });
+    this.entities.viaducts.push(bridge);
+
+    const midX = (first.x + candidate.x) * 0.5;
+    const midY = (first.y + candidate.y) * 0.5;
+    this.particles.emitBurst(midX, midY, PALETTE.crystalCyan, 16);
+    this.audio.playTone(660, 0.08, 'triangle');
+    this.audio.playTone(990, 0.09, 'sine');
+    this.tetherFeedbackText = 'LASER VIADUCT ACTIVATED';
+    this.tetherFeedbackTimer = 1.4;
+  }
+
+  validateAnchorPair(anchorA, anchorB) {
+    if (!anchorA || !anchorB || anchorA === anchorB) {
+      return { valid: false, reason: 'INVALID PAIR: SAME ANCHOR' };
+    }
+    if (!anchorA.isAvailable() || !anchorB.isAvailable()) {
+      return { valid: false, reason: 'INVALID PAIR: ANCHOR OFFLINE' };
+    }
+    if (
+      anchorA.type === AnchorTypes.TEMPORARY ||
+      anchorB.type === AnchorTypes.TEMPORARY
+    ) {
+      return { valid: false, reason: 'INVALID PAIR: TEMPORARY ANCHOR UNSTABLE' };
+    }
+
+    const dist = Math.hypot(anchorB.x - anchorA.x, anchorB.y - anchorA.y);
+    if (dist > 520) {
+      return { valid: false, reason: 'INVALID PAIR: EXCEEDS 520m SPAN' };
+    }
+
+    const hasCrystal =
+      anchorA.type === AnchorTypes.CRYSTAL || anchorB.type === AnchorTypes.CRYSTAL;
+    const samePairGroup =
+      anchorA.pairGroup && anchorA.pairGroup === anchorB.pairGroup;
+    if (!hasCrystal && !samePairGroup) {
+      return { valid: false, reason: 'INVALID PAIR: REQUIRES CRYSTAL ANCHOR' };
+    }
+
+    const alreadyPaired = this.entities.viaducts.some(
+      (v) =>
+        v.mode === ViaductModes.BRIDGE &&
+        ((v.anchorA === anchorA && v.anchorB === anchorB) ||
+          (v.anchorA === anchorB && v.anchorB === anchorA))
+    );
+    if (alreadyPaired) {
+      return { valid: false, reason: 'BRIDGE ALREADY ACTIVE' };
+    }
+
+    for (const platform of this.entities.platforms) {
+      if (
+        this.collisions.segmentIntersectsRect(
+          anchorA.x,
+          anchorA.y,
+          anchorB.x,
+          anchorB.y,
+          platform
+        )
+      ) {
+        return { valid: false, reason: 'INVALID PAIR: BEAM OBSTRUCTED' };
+      }
+    }
+
+    return { valid: true, reason: '' };
+  }
+
+  _triggerInvalidFeedback(reason) {
+    this.tetherFeedbackText = reason;
+    this.tetherFeedbackTimer = 1.3;
+    this.audio.playTone(170, 0.12, 'sawtooth');
+  }
+
   _triggerGameOver(reason = 'Re-anchor and try the traverse again.') {
     this.failureReason = reason;
     if (this.saveManager.data.settings.screenShake) {
@@ -575,6 +791,7 @@ export class Game {
         winch: this.winch,
         particles: this.particles,
       });
+      this._renderPairingOverlays(ctx);
       ctx.restore();
     }
 
@@ -586,6 +803,35 @@ export class Game {
       ctx.globalAlpha = this.transition.alpha;
       ctx.fillStyle = PALETTE.deepNavy;
       ctx.fillRect(0, 0, width, height);
+      ctx.restore();
+    }
+  }
+
+  _renderPairingOverlays(ctx) {
+    if (this.selectedPairAnchor) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(98, 232, 255, 0.55)';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.moveTo(this.selectedPairAnchor.x, this.selectedPairAnchor.y);
+      ctx.lineTo(this.theodolite.reticle.x, this.theodolite.reticle.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (this.invalidConnectionEffect) {
+      const eff = this.invalidConnectionEffect;
+      const k = 1 - eff.timer / eff.duration;
+      ctx.save();
+      ctx.globalAlpha = k;
+      ctx.strokeStyle = PALETTE.dangerRed;
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.moveTo(eff.x1, eff.y1);
+      ctx.lineTo(eff.x2, eff.y2);
+      ctx.stroke();
       ctx.restore();
     }
   }

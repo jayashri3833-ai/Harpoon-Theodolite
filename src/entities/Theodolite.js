@@ -13,6 +13,7 @@ export class Theodolite {
     this.targetDistance = 220;
     this.reticle = { x: 0, y: 0 };
     this.lockedAnchor = null;
+    this.hoveredExpiredAnchor = null;
     this.alignment = 0;
     this.newlyLocked = false;
     this.recoil = 0;
@@ -64,8 +65,9 @@ export class Theodolite {
     this.angleDegrees = ((this.angle * 180) / Math.PI + 360) % 360;
 
     const prevLock = this.lockedAnchor;
-    const { anchor, alignment } = this._evaluateAnchors(origin, this.angle, anchors);
+    const { anchor, expiredAnchor, alignment } = this._evaluateAnchors(origin, this.angle, anchors);
     this.lockedAnchor = anchor;
+    this.hoveredExpiredAnchor = expiredAnchor;
     this.alignment = alignment;
     this.newlyLocked = Boolean(anchor && anchor !== prevLock);
 
@@ -84,6 +86,7 @@ export class Theodolite {
     let best = null;
     let bestScore = Infinity;
     let bestAlignment = 0;
+    let expiredCandidate = null;
 
     const dirX = Math.cos(angle);
     const dirY = Math.sin(angle);
@@ -100,6 +103,10 @@ export class Theodolite {
         bestAlignment = dot;
       }
       if (dot > 0.86) {
+        if (anchor.isAvailable && !anchor.isAvailable()) {
+          expiredCandidate = anchor;
+          continue;
+        }
         const score = dist + (1 - dot) * 450;
         if (score < bestScore) {
           bestScore = score;
@@ -108,7 +115,24 @@ export class Theodolite {
       }
     }
 
-    return { anchor: best, alignment: Math.max(0, bestAlignment) };
+    return {
+      anchor: best,
+      expiredAnchor: expiredCandidate,
+      alignment: Math.max(0, bestAlignment),
+    };
+  }
+
+  findAnchorNearPoint(worldPoint, anchors = [], maxRadius = 42) {
+    let best = null;
+    let bestDist = maxRadius;
+    for (const anchor of anchors) {
+      const dist = Math.hypot(anchor.x - worldPoint.x, anchor.y - worldPoint.y);
+      if (dist <= bestDist) {
+        bestDist = dist;
+        best = anchor;
+      }
+    }
+    return best;
   }
 
   render(ctx, player) {

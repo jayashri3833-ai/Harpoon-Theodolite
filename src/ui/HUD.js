@@ -1,8 +1,9 @@
 import { GameStates } from '../game/GameState.js';
+import { WinchStates } from '../entities/Winch.js';
 
 /**
  * In-game heads-up display showing sector info, crystal count, timer,
- * and live Harpoon Theodolite angle/distance telemetry.
+ * Harpoon Theodolite telemetry, and live cable tension meter.
  */
 export class HUD {
   constructor(game) {
@@ -11,6 +12,10 @@ export class HUD {
     this.crystalLabel = null;
     this.timerLabel = null;
     this.telemetryLabel = null;
+    this.tensionText = null;
+    this.tensionFill = null;
+    this.tensionStatus = null;
+    this.tensionBox = null;
   }
 
   mount(root) {
@@ -34,6 +39,28 @@ export class HUD {
 
     left.append(this.levelLabel, this.crystalLabel, this.timerLabel, this.telemetryLabel);
 
+    const center = document.createElement('div');
+    center.className = 'hud-group hud-tension-box';
+    this.tensionBox = center;
+
+    const tensionHeader = document.createElement('div');
+    tensionHeader.className = 'hud-tension-header';
+
+    this.tensionText = document.createElement('span');
+    this.tensionStatus = document.createElement('span');
+    this.tensionStatus.className = 'hud-tension-status';
+
+    tensionHeader.append(this.tensionText, this.tensionStatus);
+
+    const track = document.createElement('div');
+    track.className = 'hud-tension-track';
+
+    this.tensionFill = document.createElement('div');
+    this.tensionFill.className = 'hud-tension-fill';
+    track.appendChild(this.tensionFill);
+
+    center.append(tensionHeader, track);
+
     const right = document.createElement('div');
     right.className = 'hud-group';
 
@@ -50,7 +77,7 @@ export class HUD {
     pauseBtn.addEventListener('click', () => this.game.togglePause());
 
     right.append(restartBtn, pauseBtn);
-    bar.append(left, right);
+    bar.append(left, center, right);
     root.appendChild(bar);
     this.refresh();
   }
@@ -62,6 +89,7 @@ export class HUD {
     const level = this.game.levelManager.currentLevel;
     const totalCrystals = level?.crystals.length ?? 0;
     const theodolite = this.game.theodolite;
+    const winch = this.game.winch;
     const deg = Math.round(theodolite.angleDegrees);
     const dist = Math.round(theodolite.targetDistance);
     const lockTag = theodolite.lockedAnchor ? ' [LOCK]' : '';
@@ -71,5 +99,36 @@ export class HUD {
     this.timerLabel.textContent = `Time: ${this.game.elapsedTime.toFixed(1)}s`;
     this.telemetryLabel.textContent = `Angle: ${deg}° | Dist: ${dist}m${lockTag}`;
     this.telemetryLabel.classList.toggle('is-locked', Boolean(theodolite.lockedAnchor));
+
+    const pct = Math.min(100, Math.round(winch.tensionRatio * 100));
+    const curLen = Math.round(winch.currentLength);
+    const restLen = Math.round(winch.restLength);
+
+    this.tensionFill.style.width = `${pct}%`;
+    this.tensionBox.classList.toggle('is-warning', winch.isWarning);
+    this.tensionBox.classList.toggle('is-snapped', winch.state === WinchStates.SNAPPED);
+
+    if (winch.state === WinchStates.ATTACHED) {
+      this.tensionText.textContent = `TENSION ${pct}% (${curLen}/${restLen}m)`;
+    } else {
+      this.tensionText.textContent = `TENSION ${pct}%`;
+    }
+
+    if (winch.state === WinchStates.SNAPPED) {
+      this.tensionStatus.textContent = 'CABLE SNAPPED!';
+    } else if (winch.isWarning) {
+      this.tensionStatus.textContent =
+        winch.tension >= winch.maxTension ? 'OVERLOAD — SNAPPING!' : 'HIGH TENSION!';
+    } else if (this.game.tetherFeedbackTimer > 0 && this.game.tetherFeedbackText) {
+      this.tensionStatus.textContent = this.game.tetherFeedbackText;
+    } else if (winch.state === WinchStates.LAUNCHING) {
+      this.tensionStatus.textContent = 'LAUNCHING...';
+    } else if (winch.state === WinchStates.ATTACHED) {
+      this.tensionStatus.textContent = 'TETHERED';
+    } else if (winch.state === WinchStates.RETRACTING) {
+      this.tensionStatus.textContent = 'RETRACTING';
+    } else {
+      this.tensionStatus.textContent = 'WINCH READY';
+    }
   }
 }

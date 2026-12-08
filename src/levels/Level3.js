@@ -25,9 +25,11 @@ export const Level3 = {
     { x: 1580, y: 440, width: 260, height: 48 },
   ],
   anchors: [
-    { x: 410, y: 280 },
-    { x: 900, y: 240 },
-    { x: 1440, y: 220 },
+    { id: 'l3-a1', x: 410, y: 280, type: 'reinforced' },
+    { id: 'l3-a2', x: 900, y: 240, type: 'temporary', duration: 2.8, respawnDelay: 2.8 },
+    { id: 'l3-a3', x: 1440, y: 220, type: 'crystal' },
+    { id: 'l3-c1', x: 1265, y: 465, type: 'crystal' },
+    { id: 'l3-c2', x: 1590, y: 425, type: 'fixed' },
   ],
   crystals: [
     { x: 410, y: 390 },

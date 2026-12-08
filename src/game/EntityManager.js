@@ -48,6 +48,11 @@ export class EntityManager {
   }
 
   update(dt) {
+    for (const anchor of this.anchors) {
+      if (typeof anchor.update === 'function') {
+        anchor.update(dt);
+      }
+    }
     for (const viaduct of this.viaducts) {
       viaduct.update(dt);
     }
@@ -83,7 +88,7 @@ export class EntityManager {
         entity.render(ctx);
       }
     }
-    if (winch?.attachedAnchor && tether) {
+    if (tether) {
       tether.render(ctx);
     }
     if (this.player) {

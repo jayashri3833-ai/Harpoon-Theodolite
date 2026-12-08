@@ -25,10 +25,12 @@ export const Level5 = {
     { x: 1800, y: 400, width: 240, height: 48 },
   ],
   anchors: [
-    { x: 400, y: 340 },
-    { x: 630, y: 300 },
-    { x: 1140, y: 250 },
-    { x: 1660, y: 210 },
+    { id: 'l5-a1', x: 400, y: 340, type: 'temporary', duration: 2.5, respawnDelay: 2.6 },
+    { id: 'l5-a2', x: 630, y: 300, type: 'reinforced' },
+    { id: 'l5-a3', x: 1140, y: 250, type: 'moving', dx: 55, dy: 20, speed: 1.6 },
+    { id: 'l5-a4', x: 1660, y: 210, type: 'crystal' },
+    { id: 'l5-c1', x: 1505, y: 445, type: 'crystal' },
+    { id: 'l5-c2', x: 1810, y: 385, type: 'fixed' },
   ],
   crystals: [
     { x: 515, y: 390 },

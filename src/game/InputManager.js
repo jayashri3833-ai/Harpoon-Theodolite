@@ -14,6 +14,7 @@ export class InputManager {
       down: false,
       justPressed: false,
       justReleased: false,
+      rightJustPressed: false,
       moved: false,
     };
 
@@ -22,6 +23,7 @@ export class InputManager {
     this._onPointerMove = this._onPointerMove.bind(this);
     this._onPointerDown = this._onPointerDown.bind(this);
     this._onPointerUp = this._onPointerUp.bind(this);
+    this._onContextMenu = this._onContextMenu.bind(this);
     this._onBlur = this._onBlur.bind(this);
   }
 
@@ -36,6 +38,7 @@ export class InputManager {
     window.addEventListener('blur', this._onBlur);
     this.canvas.addEventListener('pointermove', this._onPointerMove);
     this.canvas.addEventListener('pointerdown', this._onPointerDown);
+    this.canvas.addEventListener('contextmenu', this._onContextMenu);
     window.addEventListener('pointerup', this._onPointerUp);
   }
 
@@ -45,6 +48,7 @@ export class InputManager {
     window.removeEventListener('blur', this._onBlur);
     this.canvas.removeEventListener('pointermove', this._onPointerMove);
     this.canvas.removeEventListener('pointerdown', this._onPointerDown);
+    this.canvas.removeEventListener('contextmenu', this._onContextMenu);
     window.removeEventListener('pointerup', this._onPointerUp);
   }
 
@@ -62,6 +66,7 @@ export class InputManager {
     this.pointer.down = false;
     this.pointer.justPressed = false;
     this.pointer.justReleased = false;
+    this.pointer.rightJustPressed = false;
     this.pointer.moved = false;
   }
 
@@ -69,6 +74,7 @@ export class InputManager {
     this.keysJustPressed.clear();
     this.pointer.justPressed = false;
     this.pointer.justReleased = false;
+    this.pointer.rightJustPressed = false;
     this.pointer.moved = false;
   }
 
@@ -99,14 +105,26 @@ export class InputManager {
 
   _onPointerDown(event) {
     this._updatePointerCoords(event);
-    this.pointer.down = true;
-    this.pointer.justPressed = true;
+    if (event.button === 2) {
+      this.pointer.rightJustPressed = true;
+      return;
+    }
+    if (event.button === 0) {
+      this.pointer.down = true;
+      this.pointer.justPressed = true;
+    }
   }
 
   _onPointerUp(event) {
     this._updatePointerCoords(event);
-    this.pointer.down = false;
-    this.pointer.justReleased = true;
+    if (event.button === 0) {
+      this.pointer.down = false;
+      this.pointer.justReleased = true;
+    }
+  }
+
+  _onContextMenu(event) {
+    event.preventDefault();
   }
 
   _onBlur() {

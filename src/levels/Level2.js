@@ -25,9 +25,11 @@ export const Level2 = {
     { x: 1500, y: 440, width: 240, height: 48 },
   ],
   anchors: [
-    { x: 440, y: 290 },
-    { x: 900, y: 250 },
-    { x: 1380, y: 230 },
+    { id: 'l2-a1', x: 440, y: 290, type: 'fixed' },
+    { id: 'l2-a2', x: 900, y: 250, type: 'moving', dx: 65, dy: 0, speed: 1.3 },
+    { id: 'l2-a3', x: 1380, y: 230, type: 'reinforced' },
+    { id: 'l2-c1', x: 760, y: 520, type: 'crystal' },
+    { id: 'l2-c2', x: 1030, y: 465, type: 'crystal' },
   ],
   crystals: [
     { x: 440, y: 410 },

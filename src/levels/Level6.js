@@ -25,11 +25,13 @@ export const Level6 = {
     { x: 1920, y: 324, width: 220, height: 48 },
   ],
   anchors: [
-    { x: 380, y: 380 },
-    { x: 540, y: 320 },
-    { x: 1020, y: 270 },
-    { x: 1560, y: 200 },
-    { x: 1800, y: 150 },
+    { id: 'l6-a1', x: 380, y: 380, type: 'fixed' },
+    { id: 'l6-a2', x: 540, y: 320, type: 'temporary', duration: 2.4, respawnDelay: 2.8 },
+    { id: 'l6-a3', x: 1020, y: 270, type: 'moving', dx: 70, dy: 0, speed: 1.7 },
+    { id: 'l6-a4', x: 1560, y: 200, type: 'reinforced' },
+    { id: 'l6-a5', x: 1800, y: 150, type: 'crystal' },
+    { id: 'l6-c1', x: 1385, y: 445, type: 'crystal' },
+    { id: 'l6-c2', x: 1850, y: 318, type: 'crystal' },
   ],
   crystals: [
     { x: 460, y: 420 },
