@@ -180,7 +180,10 @@ export class Game {
     this.winch.reset();
     this.tether.reset();
     this.particles.clear();
-    this.weather.setMode(level.weather);
+    this.weather.setMode(level.weather, {
+      windSpeed: level.theme?.windSpeed ?? 1.0,
+      tint: level.theme?.accent ?? '#EAF5FF',
+    });
     this.backdrop.setTheme(level.theme);
     this.camera.setBounds(level.worldWidth, level.worldHeight);
     this.camera.follow(this.player, 1);
@@ -840,6 +843,7 @@ export class Game {
       ctx.restore();
     }
 
+    this.backdrop.renderForeground(ctx, width, height, this.camera);
     this.weather.render(ctx);
     this.backdrop.renderVignette(ctx, width, height);
 
