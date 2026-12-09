@@ -2,13 +2,12 @@ export const Level2 = {
   id: 'level-2',
   name: 'The Fog Challenge',
   subtitle: 'Connect multi-node laser viaducts before drifting fog closes in.',
-  difficulty: 'Normal',
   description:
     'Advanced multi-node sky-dock traverse: link three straight laser viaducts over deep chasms before fog obscures far targets.',
-  progressiveFog: true,
-  fogDuration: 68,
-  requiredBridges: 3,
-  theme: {
+  difficulty: 'Normal',
+  worldWidth: 2040,
+  worldHeight: 760,
+  background: {
     skyTop: '#151936',
     skyMid: '#3C325C',
     skyLow: '#8C5E58',
@@ -24,11 +23,6 @@ export const Level2 = {
     lightning: false,
     windSpeed: 1.2,
   },
-  worldWidth: 2040,
-  worldHeight: 760,
-  weather: 'mist',
-  spawn: { x: 140, y: 539 },
-  goal: { x: 1895, y: 330, width: 56, height: 80 },
   platforms: [
     { x: 50, y: 560, width: 250, height: 48, style: 'cloud-dock' },
     { x: 560, y: 530, width: 150, height: 44, style: 'cloud-dock' },
@@ -37,6 +31,8 @@ export const Level2 = {
     { x: 1640, y: 430, width: 115, height: 32, dx: 28, dy: 0, speed: 1.0 },
     { x: 1790, y: 410, width: 210, height: 48, style: 'cloud-dock' },
   ],
+  spawn: { x: 140, y: 539 },
+  destination: { x: 1895, y: 330, width: 56, height: 80 },
   anchors: [
     { id: 'l2-n1', x: 312, y: 560, type: 'crystal', label: 'N1' },
     { id: 'l2-n2', x: 548, y: 530, type: 'fixed', label: 'N2' },
@@ -47,6 +43,17 @@ export const Level2 = {
     { id: 'l2-g1', x: 860, y: 270, type: 'temporary', duration: 2.6, respawnDelay: 2.5, label: 'Relay' },
     { id: 'l2-g2', x: 1310, y: 245, type: 'moving', dx: 45, dy: 0, speed: 1.3, label: 'Pulley' },
   ],
+  tetherConfig: {
+    maxRange: 420,
+    minLength: 48,
+    reelSpeed: 190,
+    stiffness: 45,
+    maxTension: 2200,
+    warningRatio: 0.72,
+    overloadDuration: 0.85,
+    noSnap: false,
+    maxTethers: 0,
+  },
   bridges: [],
   crystals: [
     { x: 430, y: 505 },
@@ -57,4 +64,25 @@ export const Level2 = {
   hazards: [
     { x: 1515, y: 436, width: 40, height: 14 },
   ],
+  weather: {
+    mode: 'mist',
+    progressiveFog: true,
+    returningFog: false,
+    fogDuration: 68,
+    wind: null,
+  },
+  objective: {
+    summary: 'Connect 3 laser viaducts and reach Destination Dock before fog closes in.',
+    guidedTutorial: false,
+    requiredBridges: 3,
+    requiredSequenceOrder: 0,
+    requireOpticalChain: false,
+    isFinale: false,
+  },
+  timeTarget: 65,
+  starConditions: {
+    oneStar: { label: 'Connect 3 bridges & reach Dock' },
+    twoStar: { minCrystals: 1, maxTime: 85, label: 'Collect 1+ crystal' },
+    threeStar: { minCrystals: 3, maxTime: 65, label: 'All 3 crystals within 65s' },
+  },
 };

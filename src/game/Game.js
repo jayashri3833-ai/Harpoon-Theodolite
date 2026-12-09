@@ -190,7 +190,8 @@ export class Game {
     this.player = new Player(level.spawn);
     this.entities.loadLevel(level, this.player);
     this.winch.reset();
-    this.winch.noSnap = Boolean(level.noCableSnap);
+    this.winch.configure(level.tetherConfig);
+    this.theodolite.range = level.tetherConfig?.maxRange ?? 420;
     this.tether.reset();
     this.particles.clear();
     this.weather.setMode(level.weather, {
@@ -1027,10 +1028,16 @@ export class Game {
 
     if (this.levelClearSequence.timer >= this.levelClearSequence.duration) {
       this.levelClearSequence.active = false;
+      const evaluatedStars = this.saveManager.evaluateStars(level, {
+        elapsedTime: this.elapsedTime,
+        crystalCount: this.collectedCrystals,
+        totalCrystals: this.entities.crystals.length,
+      });
       this.lastEarnedStars = this.saveManager.markLevelComplete(
         level.number,
         this.collectedCrystals,
-        this.entities.crystals.length
+        this.entities.crystals.length,
+        evaluatedStars
       );
       this.state.set(GameStates.VICTORY);
     }

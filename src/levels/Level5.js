@@ -2,12 +2,12 @@ export const Level5 = {
   id: 'level-5',
   name: 'The Vanishing Dock',
   subtitle: 'Navigate disappearing platforms and limited tethers under returning fog.',
-  difficulty: 'Very Hard',
   description:
     'Unstable sky docks and decaying anchors crumble underfoot. Conserve tether launches, hit the mid-stage checkpoint, and link Stage 1 (1A-1B) before Stage 2 (2A-2B).',
-  returningFog: true,
-  maxTethers: 9,
-  theme: {
+  difficulty: 'Very Hard',
+  worldWidth: 2320,
+  worldHeight: 800,
+  background: {
     skyTop: '#0B0D1E',
     skyMid: '#241B3E',
     skyLow: '#482D57',
@@ -23,11 +23,6 @@ export const Level5 = {
     lightning: false,
     windSpeed: 1.3,
   },
-  worldWidth: 2320,
-  worldHeight: 800,
-  weather: 'mist',
-  spawn: { x: 140, y: 579 },
-  goal: { x: 2170, y: 320, width: 56, height: 80 },
   platforms: [
     { x: 50, y: 600, width: 260, height: 50, style: 'cloud-dock' },
     { x: 430, y: 560, width: 170, height: 36, temporary: true, disappearDelay: 4.5, respawnDelay: 3.0 },
@@ -37,6 +32,8 @@ export const Level5 = {
     { x: 1680, y: 440, width: 150, height: 44, style: 'cloud-dock' },
     { x: 2070, y: 400, width: 210, height: 52, style: 'cloud-dock' },
   ],
+  spawn: { x: 140, y: 579 },
+  destination: { x: 2170, y: 320, width: 56, height: 80 },
   anchors: [
     { id: 'l5-t1', x: 370, y: 340, type: 'temporary', duration: 4.8, respawnDelay: 2.8, label: 'T1' },
     { id: 'l5-v1', x: 877, y: 530, type: 'crystal', sequenceOrder: 1, label: '1A' },
@@ -45,6 +42,17 @@ export const Level5 = {
     { id: 'l5-v3', x: 1842, y: 440, type: 'crystal', sequenceOrder: 2, label: '2A' },
     { id: 'l5-v4', x: 2058, y: 400, type: 'reinforced', sequenceOrder: 2, label: '2B' },
   ],
+  tetherConfig: {
+    maxRange: 420,
+    minLength: 48,
+    reelSpeed: 195,
+    stiffness: 45,
+    maxTension: 2200,
+    warningRatio: 0.72,
+    overloadDuration: 0.85,
+    noSnap: false,
+    maxTethers: 9,
+  },
   bridges: [],
   crystals: [
     { x: 370, y: 445 },
@@ -55,4 +63,25 @@ export const Level5 = {
   hazards: [
     { x: 1730, y: 426, width: 42, height: 14 },
   ],
+  weather: {
+    mode: 'mist',
+    progressiveFog: false,
+    returningFog: true,
+    fogDuration: 60,
+    wind: null,
+  },
+  objective: {
+    summary: 'Link Stage 1 (1A-1B) then Stage 2 (2A-2B) and reach Destination.',
+    guidedTutorial: false,
+    requiredBridges: 0,
+    requiredSequenceOrder: 2,
+    requireOpticalChain: false,
+    isFinale: false,
+  },
+  timeTarget: 115,
+  starConditions: {
+    oneStar: { label: 'Reach Destination Dock' },
+    twoStar: { minCrystals: 1, maxTime: 145, label: 'Collect 1+ crystal' },
+    threeStar: { minCrystals: 3, maxTime: 115, label: 'All 3 crystals within 115s' },
+  },
 };

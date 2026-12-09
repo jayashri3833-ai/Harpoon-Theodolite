@@ -67,6 +67,31 @@ export class Winch {
     this.restLength = value;
   }
 
+  configure(tetherConfig = {}) {
+    if (tetherConfig.maxRange !== undefined) {
+      this.maxRange = tetherConfig.maxRange;
+    }
+    if (tetherConfig.minLength !== undefined) {
+      this.minLength = tetherConfig.minLength;
+    }
+    if (tetherConfig.reelSpeed !== undefined) {
+      this.reelSpeed = tetherConfig.reelSpeed;
+    }
+    if (tetherConfig.stiffness !== undefined) {
+      this.stiffness = tetherConfig.stiffness;
+    }
+    if (tetherConfig.maxTension !== undefined) {
+      this.maxTension = tetherConfig.maxTension;
+    }
+    if (tetherConfig.warningRatio !== undefined) {
+      this.warningRatio = tetherConfig.warningRatio;
+    }
+    if (tetherConfig.overloadDuration !== undefined) {
+      this.overloadDuration = tetherConfig.overloadDuration;
+    }
+    this.noSnap = Boolean(tetherConfig.noSnap);
+  }
+
   /**
    * Launches the harpoon tether along the aimed angle toward a candidate anchor.
    */

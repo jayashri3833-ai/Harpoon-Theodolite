@@ -35,7 +35,14 @@ export class VictoryScreen {
 
     const subtitle = document.createElement('p');
     subtitle.className = 'ui-subtitle';
-    subtitle.textContent = `${level?.name ?? 'Sector'} cleared in ${this.game.elapsedTime.toFixed(1)}s — Crystals: ${this.game.collectedCrystals}/${total}`;
+    const targetText = level?.timeTarget ? ` (Target: ${level.timeTarget}s)` : '';
+    subtitle.textContent = `${level?.name ?? 'Sector'} cleared in ${this.game.elapsedTime.toFixed(1)}s${targetText} — Crystals: ${this.game.collectedCrystals}/${total}`;
+
+    const condNote = document.createElement('p');
+    condNote.className = 'ui-eyebrow';
+    condNote.textContent = level?.starConditions?.threeStar?.label
+      ? `3★ Target: ${level.starConditions.threeStar.label}`
+      : '';
 
     const actions = document.createElement('div');
     actions.className = 'ui-actions';
@@ -60,7 +67,7 @@ export class VictoryScreen {
       })
     );
 
-    card.append(eyebrow, title, starBar, subtitle, actions);
+    card.append(eyebrow, title, starBar, subtitle, condNote, actions);
     overlay.appendChild(card);
     root.appendChild(overlay);
   }

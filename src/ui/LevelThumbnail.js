@@ -12,7 +12,7 @@ export function createLevelThumbnail(meta, locked = false) {
 
   const ctx = canvas.getContext('2d');
   const def = meta.definition;
-  const theme = def.theme || {
+  const theme = def.background || def.theme || {
     skyTop: PALETTE.deepNavy,
     skyMid: PALETTE.navyMid,
     skyLow: PALETTE.navyLight,
@@ -120,12 +120,13 @@ export function createLevelThumbnail(meta, locked = false) {
   }
 
   // Goal beacon
+  const goal = def.destination || def.goal;
   ctx.fillStyle = PALETTE.emeraldBeacon;
   ctx.fillRect(
-    def.goal.x * scaleX,
-    def.goal.y * scaleY,
-    Math.max(5, def.goal.width * scaleX),
-    Math.max(7, def.goal.height * scaleY)
+    goal.x * scaleX,
+    goal.y * scaleY,
+    Math.max(5, goal.width * scaleX),
+    Math.max(7, goal.height * scaleY)
   );
 
   if (locked) {

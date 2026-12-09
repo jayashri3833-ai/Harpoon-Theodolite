@@ -2,10 +2,12 @@ export const Level4 = {
   id: 'level-4',
   name: 'Crystal Resonance',
   subtitle: 'Align reflective crystal prisms to awaken dormant sky bridges.',
-  difficulty: 'Hard',
   description:
     'Ancient crystal islands hold a multi-step optical relay. Redirect the resonance beam through C1 → C2 → C3 → Core to activate dormant bridge platforms.',
-  theme: {
+  difficulty: 'Hard',
+  worldWidth: 2140,
+  worldHeight: 820,
+  background: {
     skyTop: '#0B1D2E',
     skyMid: '#154258',
     skyLow: '#266E7C',
@@ -21,11 +23,6 @@ export const Level4 = {
     lightning: false,
     windSpeed: 1.15,
   },
-  worldWidth: 2140,
-  worldHeight: 820,
-  weather: 'mist',
-  spawn: { x: 160, y: 599 },
-  goal: { x: 1940, y: 310, width: 56, height: 80 },
   platforms: [
     { x: 60, y: 620, width: 300, height: 52, style: 'crystal-ruin' },
     { x: 520, y: 560, width: 250, height: 48, style: 'crystal-ruin' },
@@ -34,10 +31,23 @@ export const Level4 = {
     { id: 'dormant-2', x: 1415, y: 430, width: 285, height: 34, dormant: true, style: 'crystal-bridge' },
     { x: 1760, y: 390, width: 300, height: 52, style: 'crystal-ruin' },
   ],
+  spawn: { x: 160, y: 599 },
+  destination: { x: 1940, y: 310, width: 56, height: 80 },
   anchors: [
     { id: 'l4-a1', x: 435, y: 360, type: 'fixed', label: 'A1' },
     { id: 'l4-a2', x: 940, y: 290, type: 'reinforced', label: 'A2' },
   ],
+  tetherConfig: {
+    maxRange: 420,
+    minLength: 48,
+    reelSpeed: 190,
+    stiffness: 45,
+    maxTension: 2200,
+    warningRatio: 0.72,
+    overloadDuration: 0.85,
+    noSnap: false,
+    maxTethers: 0,
+  },
   opticalEmitter: {
     x: 160,
     y: 460,
@@ -60,4 +70,25 @@ export const Level4 = {
   hazards: [
     { x: 620, y: 546, width: 52, height: 14 },
   ],
+  weather: {
+    mode: 'mist',
+    progressiveFog: false,
+    returningFog: false,
+    fogDuration: 60,
+    wind: null,
+  },
+  objective: {
+    summary: 'Align optical relay C1 → C2 → C3 → Core to awaken dormant bridges.',
+    guidedTutorial: false,
+    requiredBridges: 0,
+    requiredSequenceOrder: 0,
+    requireOpticalChain: true,
+    isFinale: false,
+  },
+  timeTarget: 95,
+  starConditions: {
+    oneStar: { label: 'Awaken bridges & reach Exit' },
+    twoStar: { minCrystals: 1, maxTime: 120, label: 'Collect 1+ crystal' },
+    threeStar: { minCrystals: 3, maxTime: 95, label: 'All 3 crystals within 95s' },
+  },
 };

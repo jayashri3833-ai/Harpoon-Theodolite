@@ -60,6 +60,29 @@ export class SaveManager {
     return 1;
   }
 
+  evaluateStars(levelConfig, { elapsedTime = 0, crystalCount = 0, totalCrystals = 3 } = {}) {
+    const cond = levelConfig?.starConditions;
+    if (!cond) {
+      return this.computeStars(crystalCount, totalCrystals);
+    }
+
+    const three = cond.threeStar || {};
+    const two = cond.twoStar || {};
+    const reqThreeCrystals = three.minCrystals ?? totalCrystals;
+    const reqThreeTime = three.maxTime ?? levelConfig.timeTarget ?? Infinity;
+    if (crystalCount >= reqThreeCrystals && elapsedTime <= reqThreeTime) {
+      return 3;
+    }
+
+    const reqTwoCrystals = two.minCrystals ?? 1;
+    const reqTwoTime = two.maxTime ?? Infinity;
+    if (crystalCount >= reqTwoCrystals || elapsedTime <= reqTwoTime * 0.75) {
+      return 2;
+    }
+
+    return 1;
+  }
+
   unlockLevel(levelNumber) {
     const capped = Math.min(TOTAL_LEVELS, Math.max(1, levelNumber));
     if (capped > this.data.unlockedLevel) {
@@ -68,7 +91,7 @@ export class SaveManager {
     }
   }
 
-  markLevelComplete(levelNumber, crystalCount, totalCrystals = 3) {
+  markLevelComplete(levelNumber, crystalCount, totalCrystals = 3, starsEarned = null) {
     if (!this.data.completedLevels.includes(levelNumber)) {
       this.data.completedLevels.push(levelNumber);
     }
@@ -76,7 +99,7 @@ export class SaveManager {
     if (crystalCount > prevBest) {
       this.data.bestCrystals[levelNumber] = crystalCount;
     }
-    const stars = this.computeStars(crystalCount, totalCrystals);
+    const stars = starsEarned ?? this.computeStars(crystalCount, totalCrystals);
     const prevStars = this.data.bestStars[levelNumber] ?? 0;
     if (stars > prevStars) {
       this.data.bestStars[levelNumber] = stars;

@@ -156,7 +156,7 @@ export class HUD {
     const stars = this.game.saveManager.computeStars(collected, totalCrystals);
 
     this.levelLabel.textContent = `L${level?.number ?? 1}: ${level?.name ?? ''}`;
-    this.timerLabel.textContent = `${this.game.elapsedTime.toFixed(1)}s`;
+    this.timerLabel.textContent = `${this.game.elapsedTime.toFixed(1)}s / ${level?.timeTarget ?? 60}s`;
     this.starLabel.textContent = `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)} (${collected}/${totalCrystals})`;
 
     // Objective & Progress
