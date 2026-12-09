@@ -87,8 +87,14 @@ export const Level4 = {
   },
   timeTarget: 95,
   starConditions: {
-    oneStar: { label: 'Awaken bridges & reach Exit' },
-    twoStar: { minCrystals: 1, maxTime: 120, label: 'Collect 1+ crystal' },
-    threeStar: { minCrystals: 3, maxTime: 95, label: 'All 3 crystals within 95s' },
+    oneStar: { label: 'Complete the objective' },
+    twoStar: { maxTime: 95, label: 'Clear within 95s' },
+    threeStar: {
+      maxTime: 95,
+      maxTethers: 6,
+      maxSnaps: 0,
+      minCrystals: 2,
+      label: '≤95s, ≤6 tethers, 0 snaps, 2+ crystals',
+    },
   },
 };

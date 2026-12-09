@@ -81,8 +81,14 @@ export const Level2 = {
   },
   timeTarget: 65,
   starConditions: {
-    oneStar: { label: 'Connect 3 bridges & reach Dock' },
-    twoStar: { minCrystals: 1, maxTime: 85, label: 'Collect 1+ crystal' },
-    threeStar: { minCrystals: 3, maxTime: 65, label: 'All 3 crystals within 65s' },
+    oneStar: { label: 'Complete the objective' },
+    twoStar: { maxTime: 65, label: 'Clear within 65s' },
+    threeStar: {
+      maxTime: 65,
+      maxTethers: 7,
+      maxSnaps: 0,
+      minCrystals: 2,
+      label: '≤65s, ≤7 tethers, 0 snaps, 2+ crystals',
+    },
   },
 };

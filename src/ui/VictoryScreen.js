@@ -1,7 +1,8 @@
 import { GameStates } from '../game/GameState.js';
 
 /**
- * Displayed upon reaching the sector triangulation goal beacon.
+ * Displays final score breakdown, time taken, tether failures, accuracy bonus,
+ * star rating, and next-level / replay actions upon level completion.
  */
 export class VictoryScreen {
   constructor(game) {
@@ -13,8 +14,8 @@ export class VictoryScreen {
     const total = level?.crystals.length ?? 0;
     const stars = this.game.lastEarnedStars || 1;
     const clearResult = this.game.lastClearResult;
+    const breakdown = clearResult?.breakdown || null;
     const bestTime = this.game.saveManager.getBestTime(level?.number ?? 1);
-    const totalScore = this.game.saveManager.getTotalScore();
 
     const overlay = document.createElement('div');
     overlay.className = 'ui-overlay';
@@ -37,35 +38,51 @@ export class VictoryScreen {
 
     const starBar = document.createElement('p');
     starBar.className = 'victory-stars';
+    starBar.setAttribute('aria-label', `${stars} of 3 stars`);
     starBar.textContent = `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}`;
 
     const subtitle = document.createElement('p');
     subtitle.className = 'ui-subtitle';
-    const targetText = level?.timeTarget ? ` / Target: ${level.timeTarget}s` : '';
-    const bestText = bestTime !== null ? ` • Best: ${bestTime.toFixed(1)}s` : '';
-    subtitle.textContent = `${level?.name ?? 'Sector'} cleared in ${this.game.elapsedTime.toFixed(1)}s${targetText}${bestText} — Crystals: ${this.game.collectedCrystals}/${total}`;
+    subtitle.textContent = `${level?.name ?? 'Sector'} — Final Score: ${clearResult?.score ?? 0}`;
 
-    const condNote = document.createElement('p');
-    condNote.className = 'ui-eyebrow';
-    const scorePart = clearResult ? `Score: +${clearResult.score} • Total: ${totalScore}` : `Total Score: ${totalScore}`;
-    const starGoal = level?.starConditions?.threeStar?.label
-      ? ` • 3★: ${level.starConditions.threeStar.label}`
-      : '';
-    condNote.textContent = `${scorePart}${starGoal}`;
+    const statsGrid = document.createElement('div');
+    statsGrid.className = 'victory-stats';
+
+    const rows = [
+      ['Time Taken', `${this.game.elapsedTime.toFixed(1)}s (Target ${level?.timeTarget ?? 60}s${bestTime ? ` • Best ${bestTime.toFixed(1)}s` : ''})`],
+      ['Accuracy Bonus', `${clearResult?.accuracyPct ?? 100}% (+${breakdown?.accuracyBonus ?? 600} pts)`],
+      ['Tether Failures', `${clearResult?.tetherFailures ?? 0} (${clearResult?.cableSnaps ?? 0} snaps • +${breakdown?.noSnapBonus ?? 400} pts)`],
+      ['Tether Efficiency', `${clearResult?.tetherLaunches ?? 0} launches (+${breakdown?.efficiencyBonus ?? 500} pts)`],
+      ['Speed & Optional', `+${breakdown?.speedBonus ?? 0} speed • ${this.game.collectedCrystals}/${total} crystals (+${breakdown?.optionalBonus ?? 0} pts)`],
+      ['3★ Condition', level?.starConditions?.threeStar?.label || 'Fast & efficient clear'],
+    ];
+
+    for (const [label, val] of rows) {
+      const row = document.createElement('div');
+      row.className = 'victory-stat-row';
+      const l = document.createElement('span');
+      l.className = 'victory-stat-label';
+      l.textContent = label;
+      const v = document.createElement('span');
+      v.className = 'victory-stat-val';
+      v.textContent = val;
+      row.append(l, v);
+      statsGrid.appendChild(row);
+    }
 
     const actions = document.createElement('div');
     actions.className = 'ui-actions';
 
     if (this.game.levelManager.hasNextLevel()) {
       actions.appendChild(
-        this._btn(`Next Sector (Level ${(level?.number ?? 1) + 1})`, 'btn btn-primary', () => {
+        this._btn(`Next Level (Level ${(level?.number ?? 1) + 1})`, 'btn btn-primary', () => {
           this.game.nextLevel();
         })
       );
     }
 
     actions.append(
-      this._btn('Replay Sector', 'btn', () => {
+      this._btn('Replay Level', 'btn', () => {
         this.game.restartLevel();
       }),
       this._btn('Level Selection', 'btn', () => {
@@ -76,7 +93,7 @@ export class VictoryScreen {
       })
     );
 
-    card.append(eyebrow, title, starBar, subtitle, condNote, actions);
+    card.append(eyebrow, title, starBar, subtitle, statsGrid, actions);
     overlay.appendChild(card);
     root.appendChild(overlay);
   }

@@ -105,8 +105,14 @@ export const Level6 = {
   },
   timeTarget: 150,
   starConditions: {
-    oneStar: { label: 'Ignite the Central Sky-Whale Beacon' },
-    twoStar: { minCrystals: 1, maxTime: 185, label: 'Collect 1+ crystal' },
-    threeStar: { minCrystals: 3, maxTime: 150, label: 'All 3 crystals within 150s' },
+    oneStar: { label: 'Complete the objective' },
+    twoStar: { maxTime: 150, label: 'Clear within 150s' },
+    threeStar: {
+      maxTime: 150,
+      maxTethers: 12,
+      maxSnaps: 0,
+      minCrystals: 2,
+      label: '≤150s, ≤12 tethers, 0 snaps, 2+ crystals',
+    },
   },
 };

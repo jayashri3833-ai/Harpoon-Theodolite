@@ -172,34 +172,87 @@ export class SaveManager {
     return 1;
   }
 
-  evaluateStars(levelConfig, { elapsedTime = 0, crystalCount = 0, totalCrystals = 3 } = {}) {
+  evaluateStars(
+    levelConfig,
+    {
+      elapsedTime = 0,
+      crystalCount = 0,
+      totalCrystals = 3,
+      tetherLaunches = 0,
+      cableSnaps = 0,
+    } = {}
+  ) {
     const cond = levelConfig?.starConditions;
     if (!cond) {
       return this.computeStars(crystalCount, totalCrystals);
     }
 
-    const three = cond.threeStar || {};
     const two = cond.twoStar || {};
-    const reqThreeCrystals = three.minCrystals ?? totalCrystals;
-    const reqThreeTime = three.maxTime ?? levelConfig.timeTarget ?? Infinity;
-    if (crystalCount >= reqThreeCrystals && elapsedTime <= reqThreeTime) {
+    const three = cond.threeStar || {};
+    const twoMaxTime = two.maxTime ?? levelConfig.timeTarget ?? Infinity;
+    const threeMaxTime = three.maxTime ?? twoMaxTime;
+    const maxTethers = three.maxTethers ?? Infinity;
+    const maxSnaps = three.maxSnaps ?? 0;
+    const minCrystals = three.minCrystals ?? 0;
+
+    const metThree =
+      elapsedTime <= threeMaxTime &&
+      tetherLaunches <= maxTethers &&
+      cableSnaps <= maxSnaps &&
+      crystalCount >= minCrystals;
+
+    if (metThree) {
       return 3;
     }
-
-    const reqTwoCrystals = two.minCrystals ?? 1;
-    const reqTwoTime = two.maxTime ?? Infinity;
-    if (crystalCount >= reqTwoCrystals || elapsedTime <= reqTwoTime * 0.75) {
+    if (elapsedTime <= twoMaxTime) {
       return 2;
     }
-
     return 1;
   }
 
-  computeLevelScore({ stars = 1, crystalCount = 0, elapsedTime = 0, timeTarget = 60 } = {}) {
-    const base = stars * 1000;
-    const crystalBonus = crystalCount * 250;
-    const timeBonus = Math.max(0, Math.round((timeTarget - elapsedTime) * 20));
-    return base + crystalBonus + timeBonus;
+  computeScoreBreakdown({
+    crystalCount = 0,
+    totalCrystals = 3,
+    elapsedTime = 0,
+    timeTarget = 60,
+    alignmentAccuracy = 1,
+    tetherLaunches = 0,
+    parTethers = 6,
+    cableSnaps = 0,
+  } = {}) {
+    const completionBonus = 1000;
+    const accuracyBonus = Math.round(Math.max(0, Math.min(1, alignmentAccuracy)) * 600);
+    const efficiencyBonus =
+      tetherLaunches <= parTethers
+        ? 500
+        : Math.max(0, 500 - (tetherLaunches - parTethers) * 75);
+    const speedBonus = Math.max(0, Math.round((timeTarget - elapsedTime) * 20));
+    const noSnapBonus = cableSnaps === 0 ? 400 : 0;
+    const optionalBonus =
+      crystalCount * 250 +
+      (totalCrystals > 0 && crystalCount >= totalCrystals ? 300 : 0);
+
+    const total =
+      completionBonus +
+      accuracyBonus +
+      efficiencyBonus +
+      speedBonus +
+      noSnapBonus +
+      optionalBonus;
+
+    return {
+      completionBonus,
+      accuracyBonus,
+      efficiencyBonus,
+      speedBonus,
+      noSnapBonus,
+      optionalBonus,
+      total,
+    };
+  }
+
+  computeLevelScore(options = {}) {
+    return this.computeScoreBreakdown(options).total;
   }
 
   unlockLevel(levelNumber) {
@@ -255,12 +308,17 @@ export class SaveManager {
       }
     }
 
-    const score = this.computeLevelScore({
-      stars,
+    const breakdown = this.computeScoreBreakdown({
       crystalCount: crystals,
+      totalCrystals: total,
       elapsedTime: elapsedTime ?? timeTarget,
       timeTarget,
+      alignmentAccuracy: opts.alignmentAccuracy ?? 1,
+      tetherLaunches: opts.tetherLaunches ?? 0,
+      parTethers: opts.parTethers ?? 6,
+      cableSnaps: opts.cableSnaps ?? 0,
     });
+    const score = breakdown.total;
     const prevScore = this.data.bestScores[levelNumber] ?? 0;
     if (score > prevScore) {
       this.data.bestScores[levelNumber] = score;
@@ -276,9 +334,14 @@ export class SaveManager {
     return {
       stars,
       score,
+      breakdown,
       isNewBestTime,
       totalScore: this.data.totalScore,
       finalCompleted: this.data.finalCompleted,
+      accuracyPct: Math.round((opts.alignmentAccuracy ?? 1) * 100),
+      tetherFailures: opts.tetherFailures ?? 0,
+      cableSnaps: opts.cableSnaps ?? 0,
+      tetherLaunches: opts.tetherLaunches ?? 0,
     };
   }
 

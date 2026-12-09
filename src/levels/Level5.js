@@ -80,8 +80,14 @@ export const Level5 = {
   },
   timeTarget: 115,
   starConditions: {
-    oneStar: { label: 'Reach Destination Dock' },
-    twoStar: { minCrystals: 1, maxTime: 145, label: 'Collect 1+ crystal' },
-    threeStar: { minCrystals: 3, maxTime: 115, label: 'All 3 crystals within 115s' },
+    oneStar: { label: 'Complete the objective' },
+    twoStar: { maxTime: 115, label: 'Clear within 115s' },
+    threeStar: {
+      maxTime: 115,
+      maxTethers: 8,
+      maxSnaps: 0,
+      minCrystals: 2,
+      label: '≤115s, ≤8 tethers, 0 snaps, 2+ crystals',
+    },
   },
 };

@@ -72,6 +72,13 @@ export class Game {
     this.collectedCrystals = 0;
     this.lastEarnedStars = 0;
     this.lastClearResult = null;
+    this.runMetrics = {
+      tetherLaunches: 0,
+      tetherFailures: 0,
+      cableSnaps: 0,
+      shotAttempts: 0,
+      accurateLocks: 0,
+    };
     this.menuPanTime = 0;
     this.lastCheckpoint = null;
     this.failureReason = '';
@@ -213,6 +220,13 @@ export class Game {
     this.collectedCrystals = 0;
     this.lastEarnedStars = 0;
     this.lastClearResult = null;
+    this.runMetrics = {
+      tetherLaunches: 0,
+      tetherFailures: 0,
+      cableSnaps: 0,
+      shotAttempts: 0,
+      accurateLocks: 0,
+    };
     this.lastCheckpoint = { ...level.spawn };
     this.failureReason = '';
     this.aimControlMode = 'pointer';
@@ -575,12 +589,21 @@ export class Game {
         this._interactReflectiveCrystal(crystalTarget, level, true);
       } else if (this.theodolite.hoveredExpiredAnchor && !this.theodolite.lockedAnchor) {
         this.theodolite.hoveredExpiredAnchor.triggerInvalidFlash();
+        this.runMetrics.tetherFailures += 1;
         this._triggerInvalidFeedback('TEMPORARY ANCHOR RECHARGING');
       } else if (level.maxTethers > 0 && this.tethersRemaining <= 0) {
+        this.runMetrics.tetherFailures += 1;
         this._triggerInvalidFeedback('NO TETHER CHARGES LEFT — USE CHECKPOINT');
       } else {
         if (level.maxTethers > 0) {
           this.tethersRemaining = Math.max(0, this.tethersRemaining - 1);
+        }
+        this.runMetrics.tetherLaunches += 1;
+        this.runMetrics.shotAttempts += 1;
+        if (this.theodolite.lockedAnchor) {
+          this.runMetrics.accurateLocks += 1;
+        } else {
+          this.runMetrics.tetherFailures += 1;
         }
         this.winch.fire(
           this.player,
@@ -634,6 +657,7 @@ export class Game {
     );
 
     if (this.winch.justBlockedByPlatform && this.winch.lastBlockPoint) {
+      this.runMetrics.tetherFailures += 1;
       this.particles.emitBurst(
         this.winch.lastBlockPoint.x,
         this.winch.lastBlockPoint.y,
@@ -677,6 +701,8 @@ export class Game {
     }
 
     if (this.winch.justSnapped) {
+      this.runMetrics.cableSnaps += 1;
+      this.runMetrics.tetherFailures += 1;
       const snap = this.winch.lastSnapPoint;
       if (snap) {
         this.tether.triggerSnapEffect(
@@ -1030,17 +1056,29 @@ export class Game {
 
     if (this.levelClearSequence.timer >= this.levelClearSequence.duration) {
       this.levelClearSequence.active = false;
+      const alignmentAccuracy =
+        this.runMetrics.shotAttempts > 0
+          ? this.runMetrics.accurateLocks / this.runMetrics.shotAttempts
+          : 1;
       const evaluatedStars = this.saveManager.evaluateStars(level, {
         elapsedTime: this.elapsedTime,
         crystalCount: this.collectedCrystals,
         totalCrystals: this.entities.crystals.length,
+        tetherLaunches: this.runMetrics.tetherLaunches,
+        cableSnaps: this.runMetrics.cableSnaps,
       });
+      const parTethers = level.starConditions?.threeStar?.maxTethers ?? 6;
       const result = this.saveManager.markLevelComplete(level.number, {
         crystalCount: this.collectedCrystals,
         totalCrystals: this.entities.crystals.length,
         elapsedTime: this.elapsedTime,
         timeTarget: level.timeTarget,
         starsEarned: evaluatedStars,
+        alignmentAccuracy,
+        tetherLaunches: this.runMetrics.tetherLaunches,
+        parTethers,
+        cableSnaps: this.runMetrics.cableSnaps,
+        tetherFailures: this.runMetrics.tetherFailures,
       });
       this.lastEarnedStars = result.stars;
       this.lastClearResult = result;
@@ -1264,6 +1302,8 @@ export class Game {
   }
 
   _interactReflectiveCrystal(crystal, level, allowActivateEmitter) {
+    this.runMetrics.shotAttempts += 1;
+    this.runMetrics.accurateLocks += 1;
     if (
       allowActivateEmitter &&
       level.opticalEmitter &&

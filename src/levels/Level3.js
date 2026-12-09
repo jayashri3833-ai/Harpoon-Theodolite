@@ -86,8 +86,14 @@ export const Level3 = {
   },
   timeTarget: 85,
   starConditions: {
-    oneStar: { label: 'Cross Stormwind Chasm' },
-    twoStar: { minCrystals: 1, maxTime: 105, label: 'Collect 1+ crystal' },
-    threeStar: { minCrystals: 3, maxTime: 85, label: 'All 3 crystals within 85s' },
+    oneStar: { label: 'Complete the objective' },
+    twoStar: { maxTime: 85, label: 'Clear within 85s' },
+    threeStar: {
+      maxTime: 85,
+      maxTethers: 7,
+      maxSnaps: 0,
+      minCrystals: 2,
+      label: '≤85s, ≤7 tethers, 0 snaps, 2+ crystals',
+    },
   },
 };

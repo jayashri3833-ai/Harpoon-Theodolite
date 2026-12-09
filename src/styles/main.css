@@ -708,6 +708,34 @@ body {
   text-shadow: 0 0 14px rgba(242, 202, 116, 0.45);
 }
 
+.victory-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 0.36rem;
+  margin-bottom: 1.15rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 8px;
+  background: rgba(16, 28, 53, 0.68);
+  border: 1px solid rgba(216, 166, 74, 0.35);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+.victory-stat-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.victory-stat-label {
+  color: var(--brass-gold);
+}
+
+.victory-stat-val {
+  color: var(--cloud-white);
+  text-align: right;
+}
+
 .settings-list {
   display: flex;
   flex-direction: column;
