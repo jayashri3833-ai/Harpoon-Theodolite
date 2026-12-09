@@ -60,6 +60,7 @@ export class Settings {
         this.game.saveManager.updateSettings({ showSurveyGrid: checked });
         this.game.playMenuClick();
       }),
+      this._fullscreenRow(),
       this._sectionHeading('Save Data'),
       this._buildResetSection(root)
     );
@@ -139,6 +140,33 @@ export class Settings {
     actions.append(confirmBtn, cancelBtn);
     box.append(prompt, actions);
     return box;
+  }
+
+  _fullscreenRow() {
+    const row = document.createElement('div');
+    row.className = 'setting-row';
+
+    const span = document.createElement('span');
+    span.textContent = 'Fullscreen Display';
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn hud-btn';
+
+    if (!this.game.isFullscreenSupported()) {
+      btn.textContent = 'Not Supported';
+      btn.disabled = true;
+    } else {
+      btn.textContent = this.game.isFullscreen() ? 'Exit Fullscreen' : 'Enter Fullscreen';
+      btn.addEventListener('click', async () => {
+        this.game.playMenuClick();
+        await this.game.toggleFullscreen();
+        btn.textContent = this.game.isFullscreen() ? 'Exit Fullscreen' : 'Enter Fullscreen';
+      });
+    }
+
+    row.append(span, btn);
+    return row;
   }
 
   _sectionHeading(text) {

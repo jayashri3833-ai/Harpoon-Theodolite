@@ -27,6 +27,7 @@ export class HUD {
     this.tensionStatus = null;
     this.tensionBox = null;
     this.soundBtn = null;
+    this.fullscreenBtn = null;
     this.warningsContainer = null;
     this.hintBanner = null;
   }
@@ -112,11 +113,18 @@ export class HUD {
     right.className = 'hud-group hud-controls';
 
     this.soundBtn = this._hudButton('', () => this.game.toggleSound());
+    this.fullscreenBtn = this._hudButton('Full', () => {
+      this.game.playMenuClick();
+      this.game.toggleFullscreen();
+    });
+    if (!this.game.isFullscreenSupported()) {
+      this.fullscreenBtn.hidden = true;
+    }
     const helpBtn = this._hudButton('Help (H)', () => this.game.openHelp());
     const restartBtn = this._hudButton('Restart (R)', () => this.game.restartLevel());
     const pauseBtn = this._hudButton('Pause (Esc)', () => this.game.togglePause());
 
-    right.append(this.soundBtn, helpBtn, restartBtn, pauseBtn);
+    right.append(this.soundBtn, this.fullscreenBtn, helpBtn, restartBtn, pauseBtn);
     bar.append(left, center, right);
 
     // Non-blocking Warnings Tray & Contextual Instruction Banner
@@ -277,9 +285,12 @@ export class HUD {
       this.tensionStatus.textContent = 'WINCH READY';
     }
 
-    // Sound Toggle Button
+    // Sound & Fullscreen Buttons
     const soundOn = this.game.saveManager.data.settings.soundEnabled;
     this.soundBtn.textContent = soundOn ? 'Sound: ON (M)' : 'Sound: OFF (M)';
+    if (this.fullscreenBtn && !this.fullscreenBtn.hidden) {
+      this.fullscreenBtn.textContent = this.game.isFullscreen() ? 'Exit Full' : 'Fullscreen';
+    }
 
     // Active Warnings & Contextual Instructions
     this._refreshWarnings();

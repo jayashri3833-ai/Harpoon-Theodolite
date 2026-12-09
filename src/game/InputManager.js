@@ -83,11 +83,15 @@ export class InputManager {
       return;
     }
     const rect = this.canvas?.getBoundingClientRect?.();
-    if (!rect || rect.width <= 0 || rect.height <= 0) {
+    const contentWidth = this.canvas?.clientWidth > 0 ? this.canvas.clientWidth : rect?.width || 0;
+    const contentHeight = this.canvas?.clientHeight > 0 ? this.canvas.clientHeight : rect?.height || 0;
+    if (!rect || contentWidth <= 0 || contentHeight <= 0) {
       return;
     }
-    const nextX = ((event.clientX - rect.left) / rect.width) * this.logicalWidth;
-    const nextY = ((event.clientY - rect.top) / rect.height) * this.logicalHeight;
+    const originX = rect.left + (this.canvas?.clientLeft || 0);
+    const originY = rect.top + (this.canvas?.clientTop || 0);
+    const nextX = ((event.clientX - originX) / contentWidth) * this.logicalWidth;
+    const nextY = ((event.clientY - originY) / contentHeight) * this.logicalHeight;
     if (!Number.isFinite(nextX) || !Number.isFinite(nextY)) {
       return;
     }

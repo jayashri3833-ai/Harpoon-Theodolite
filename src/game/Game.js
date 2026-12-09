@@ -143,6 +143,7 @@ export class Game {
     });
 
     this._onResize = this.resizeCanvas.bind(this);
+    this._onFullscreenChange = this._handleFullscreenChange.bind(this);
     this._onVisibilityChange = this._handleVisibilityChange.bind(this);
     this._onUnlockAudio = () => this.audio.unlockAndStartMusic();
   }
@@ -154,6 +155,9 @@ export class Game {
       this.resizeCanvas();
       this.input.attach();
       window.addEventListener('resize', this._onResize);
+      window.addEventListener('orientationchange', this._onResize);
+      window.visualViewport?.addEventListener('resize', this._onResize);
+      document.addEventListener('fullscreenchange', this._onFullscreenChange);
       window.addEventListener('pointerdown', this._onUnlockAudio);
       window.addEventListener('keydown', this._onUnlockAudio);
       document.addEventListener('visibilitychange', this._onVisibilityChange);
@@ -210,6 +214,9 @@ export class Game {
     this.loop.stop();
     this.input.detach();
     window.removeEventListener('resize', this._onResize);
+    window.removeEventListener('orientationchange', this._onResize);
+    window.visualViewport?.removeEventListener('resize', this._onResize);
+    document.removeEventListener('fullscreenchange', this._onFullscreenChange);
     window.removeEventListener('pointerdown', this._onUnlockAudio);
     window.removeEventListener('keydown', this._onUnlockAudio);
     document.removeEventListener('visibilitychange', this._onVisibilityChange);
@@ -219,11 +226,15 @@ export class Game {
     const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     this.dpr = dpr;
     const rect = this.canvas.getBoundingClientRect();
-    const cssWidth = rect.width > 0 ? rect.width : this.logicalWidth;
-    const cssHeight = rect.height > 0 ? rect.height : this.logicalHeight;
-
+    const cssWidth =
+      this.canvas.clientWidth > 0
+        ? this.canvas.clientWidth
+        : rect.width > 0
+          ? rect.width
+          : this.logicalWidth;
+    const aspect = this.logicalHeight / this.logicalWidth;
     const targetWidth = Math.max(640, Math.round(cssWidth * dpr));
-    const targetHeight = Math.max(360, Math.round(cssHeight * dpr));
+    const targetHeight = Math.max(360, Math.round(targetWidth * aspect));
 
     if (this.canvas.width !== targetWidth || this.canvas.height !== targetHeight) {
       this.canvas.width = targetWidth;
@@ -231,6 +242,46 @@ export class Game {
     }
 
     this.input.setLogicalSize(this.logicalWidth, this.logicalHeight);
+  }
+
+  isFullscreenSupported() {
+    const target = document.getElementById('app') || document.documentElement;
+    return Boolean(
+      document.fullscreenEnabled &&
+        target &&
+        typeof target.requestFullscreen === 'function'
+    );
+  }
+
+  isFullscreen() {
+    return Boolean(document.fullscreenElement);
+  }
+
+  async toggleFullscreen() {
+    if (!this.isFullscreenSupported()) {
+      return false;
+    }
+    try {
+      if (this.isFullscreen()) {
+        await document.exitFullscreen();
+      } else {
+        const target = document.getElementById('app') || document.documentElement;
+        await target.requestFullscreen();
+      }
+      this.resizeCanvas();
+      return true;
+    } catch (err) {
+      console.warn('[Game] Fullscreen toggle unavailable:', err?.message || err);
+      return false;
+    }
+  }
+
+  _handleFullscreenChange() {
+    this.resizeCanvas();
+    this.ui.hud.refresh();
+    if (this.state.is(GameStates.SETTINGS)) {
+      this.syncUI();
+    }
   }
 
   _handleVisibilityChange() {
