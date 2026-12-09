@@ -21,6 +21,7 @@ export class Anchor {
     id = null,
     label = '',
     pairGroup = null,
+    sequenceOrder = 0,
     dx = 0,
     dy = 0,
     speed = 1.4,
@@ -38,6 +39,7 @@ export class Anchor {
     this.radius = type === AnchorTypes.REINFORCED ? radius + 2 : radius;
     this.type = type;
     this.pairGroup = pairGroup;
+    this.sequenceOrder = sequenceOrder;
 
     // Moving anchor parameters
     this.dx = dx;
@@ -228,14 +230,26 @@ export class Anchor {
       ctx.fill();
     }
 
-    // Temporary anchor countdown ring
-    if (this.type === AnchorTypes.TEMPORARY && this.triggered) {
+    // Temporary anchor countdown ring & visible timer readout
+    if (this.type === AnchorTypes.TEMPORARY) {
       const ratio = Math.max(0, this.activeTimer / this.duration);
-      ctx.strokeStyle = ratio < 0.35 ? PALETTE.dangerRed : PALETTE.brassBright;
-      ctx.lineWidth = 2.4;
+      ctx.strokeStyle =
+        !this.triggered
+          ? 'rgba(242, 202, 116, 0.5)'
+          : ratio < 0.35
+            ? PALETTE.dangerRed
+            : PALETTE.brassBright;
+      ctx.lineWidth = this.triggered ? 2.6 : 1.5;
       ctx.beginPath();
       ctx.arc(this.x, this.y, this.radius + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
       ctx.stroke();
+
+      if (this.triggered) {
+        ctx.font = '700 10px Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = ratio < 0.35 ? PALETTE.dangerRed : PALETTE.brassBright;
+        ctx.fillText(`${this.activeTimer.toFixed(1)}s`, this.x, this.y + this.radius + 16);
+      }
     }
 
     ctx.restore();

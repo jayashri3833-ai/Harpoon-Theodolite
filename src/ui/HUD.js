@@ -175,6 +175,11 @@ export class HUD {
         activeBridges < level.requiredBridges
           ? `Obj: Connect Bridges (${activeBridges}/${level.requiredBridges}) & Reach Dock`
           : 'Obj: Cross to Destination Dock before Fog Closes!';
+    } else if (level?.maxTethers > 0) {
+      this.objectiveLabel.textContent =
+        this.game.completedSequenceOrder < 2
+          ? `Obj: Link Viaduct Sequence (${this.game.completedSequenceOrder}/2)`
+          : 'Obj: Cross Final Viaduct to Destination!';
     } else if (level?.opticalEmitter) {
       this.objectiveLabel.textContent = this.game.opticalChainSolved
         ? 'Obj: Cross Awakened Crystal Bridges to Exit!'
@@ -226,11 +231,13 @@ export class HUD {
     const bridgeCount = entities.viaducts.filter(
       (v) => v.mode === ViaductModes.BRIDGE && v.active
     ).length;
+    const tetherChargeTag =
+      level?.maxTethers > 0 ? ` • Tethers:${this.game.tethersRemaining}/${level.maxTethers}` : '';
     const activeConn = winch.attachedAnchor
-      ? `Tether: ${winch.attachedAnchor.type}`
+      ? `Tether: ${winch.attachedAnchor.type}${tetherChargeTag}`
       : this.game.selectedPairAnchor
-        ? `Pairing: ${this.game.selectedPairAnchor.type}`
-        : `Bridges: ${bridgeCount}`;
+        ? `Pairing: ${this.game.selectedPairAnchor.type}${tetherChargeTag}`
+        : `Bridges: ${bridgeCount}${tetherChargeTag}`;
     this.connectionsLabel.textContent = activeConn;
 
     // Tension Gauge

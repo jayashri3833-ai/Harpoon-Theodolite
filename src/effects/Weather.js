@@ -12,6 +12,7 @@ export class Weather {
     this.time = 0;
 
     this.progressive = false;
+    this.returningFog = false;
     this.fogDuration = 68;
     this.fogElapsed = 0;
     this.visibility = 1.0;
@@ -61,6 +62,7 @@ export class Weather {
       windSpeed = 1.0,
       tint = PALETTE.cloudWhite,
       progressive = false,
+      returningFog = false,
       fogDuration = 68,
       wind = null,
     } = {}
@@ -69,6 +71,7 @@ export class Weather {
     this.windSpeed = windSpeed;
     this.tint = tint;
     this.progressive = progressive;
+    this.returningFog = returningFog;
     this.fogDuration = Math.max(20, fogDuration);
     this.fogElapsed = 0;
     this.visibility = mode === 'storm' ? 0.78 : progressive ? 0.92 : mode === 'mist' ? 0.9 : 1.0;
@@ -156,6 +159,11 @@ export class Weather {
       this.visibility = 1.0;
       this.fogDensity = 0;
       this.fogApproaching = false;
+    } else if (this.returningFog) {
+      const cycle = (Math.sin(this.time * 0.42) + 1) * 0.5;
+      this.visibility = 0.4 + cycle * 0.48;
+      this.fogDensity = Math.max(0, 1 - this.visibility);
+      this.fogApproaching = this.visibility < 0.68 || Math.cos(this.time * 0.42) < -0.4;
     } else if (this.progressive) {
       this.fogElapsed += dt;
       const t = Math.min(1, this.fogElapsed / this.fogDuration);

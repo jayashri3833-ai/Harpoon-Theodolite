@@ -89,6 +89,8 @@ export class Game {
     this.fogInsufficientTimer = 0;
     this.opticalSegments = [];
     this.opticalChainSolved = false;
+    this.tethersRemaining = 0;
+    this.completedSequenceOrder = 0;
     this.levelClearSequence = {
       active: false,
       timer: 0,
@@ -194,10 +196,13 @@ export class Game {
       windSpeed: level.theme?.windSpeed ?? 1.0,
       tint: level.theme?.accent ?? '#EAF5FF',
       progressive: level.progressiveFog,
+      returningFog: level.returningFog,
       fogDuration: level.fogDuration,
       wind: level.wind,
     });
     this.fogInsufficientTimer = 0;
+    this.tethersRemaining = level.maxTethers || 0;
+    this.completedSequenceOrder = 0;
     this.backdrop.setTheme(level.theme);
     this.camera.setBounds(level.worldWidth, level.worldHeight);
     this.camera.follow(this.player, 1);
@@ -224,6 +229,12 @@ export class Game {
         text: 'Welcome, Surveyor! Adjust the telescope angle with Mouse or Q / E.',
         timer: 999,
       };
+    } else if (level.maxTethers > 0) {
+      this.activeHint = {
+        text: 'The Vanishing Dock: connect Stage 1 (1A-1B) then Stage 2 (2A-2B) before platforms vanish!',
+        timer: 7.0,
+      };
+      this.shownHints.add('vanishing_dock');
     } else if (level.reflectiveCrystals?.length > 0) {
       this.activeHint = {
         text: 'Crystal Resonance: aim at C1 & Click/F to activate beam, then rotate C1 → C2 → C3!',
@@ -284,6 +295,10 @@ export class Game {
       this.player.grounded = false;
       this.winch.reset();
       this.tether.reset();
+      const lvl = this.levelManager.currentLevel;
+      if (lvl?.maxTethers > 0) {
+        this.tethersRemaining = lvl.maxTethers;
+      }
       this.weather.restoreVisibility(0.6);
       this.fogInsufficientTimer = 0;
       this.camera.follow(this.player, 1);
@@ -549,7 +564,12 @@ export class Game {
       } else if (this.theodolite.hoveredExpiredAnchor && !this.theodolite.lockedAnchor) {
         this.theodolite.hoveredExpiredAnchor.triggerInvalidFlash();
         this._triggerInvalidFeedback('TEMPORARY ANCHOR RECHARGING');
+      } else if (level.maxTethers > 0 && this.tethersRemaining <= 0) {
+        this._triggerInvalidFeedback('NO TETHER CHARGES LEFT — USE CHECKPOINT');
       } else {
+        if (level.maxTethers > 0) {
+          this.tethersRemaining = Math.max(0, this.tethersRemaining - 1);
+        }
         this.winch.fire(
           this.player,
           this.theodolite.effectiveAngle,
@@ -735,6 +755,26 @@ export class Game {
       justLanded,
       impactSpeed,
     });
+
+    if (this.player.grounded && this.player.groundPlatform) {
+      if (typeof this.player.groundPlatform.triggerTemporary === 'function') {
+        this.player.groundPlatform.triggerTemporary();
+      }
+      if (this.player.groundPlatform.isCheckpoint) {
+        const cp = this.player.groundPlatform;
+        this.lastCheckpoint = { x: cp.x + cp.width / 2, y: cp.y - this.player.height / 2 };
+        if (!cp.checkpointReached) {
+          cp.checkpointReached = true;
+          if (level.maxTethers > 0) {
+            this.tethersRemaining = level.maxTethers;
+          }
+          this.particles.emitBurst(cp.x + cp.width / 2, cp.y - 36, PALETTE.emeraldBeacon, 14);
+          this.audio.playTone(820, 0.1, 'sine');
+          this.tetherFeedbackText = 'CHECKPOINT — TETHERS RECHARGED';
+          this.tetherFeedbackTimer = 1.4;
+        }
+      }
+    }
 
     if (this.collisions.isSafeStandingSpot(this.player, this.player.groundPlatform, this.entities.hazards)) {
       this.lastCheckpoint = { x: this.player.x, y: this.player.y };
@@ -1021,6 +1061,10 @@ export class Game {
 
     first.paired = true;
     candidate.paired = true;
+    const seqOrder = Math.max(first.sequenceOrder || 0, candidate.sequenceOrder || 0);
+    if (seqOrder > this.completedSequenceOrder) {
+      this.completedSequenceOrder = seqOrder;
+    }
     const bridge = new LaserViaduct({
       mode: ViaductModes.BRIDGE,
       anchorA: first,
@@ -1062,6 +1106,17 @@ export class Game {
       anchorA.pairGroup && anchorA.pairGroup === anchorB.pairGroup;
     if (!hasCrystal && !samePairGroup) {
       return { valid: false, reason: 'INVALID PAIR: REQUIRES CRYSTAL ANCHOR' };
+    }
+
+    const orderA = anchorA.sequenceOrder || 0;
+    const orderB = anchorB.sequenceOrder || 0;
+    if (orderA > 0 || orderB > 0) {
+      if (orderA !== orderB) {
+        return { valid: false, reason: 'INVALID PAIR: SEQUENCE MISMATCH' };
+      }
+      if (orderA > this.completedSequenceOrder + 1) {
+        return { valid: false, reason: `CONNECT STAGE ${orderA - 1} VIADUCT FIRST!` };
+      }
     }
 
     const alreadyPaired = this.entities.viaducts.some(

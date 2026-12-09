@@ -17,6 +17,10 @@ export class Platform {
     friction = 1.0,
     style = 'island',
     dormant = false,
+    temporary = false,
+    disappearDelay = 4.2,
+    respawnDelay = 3.0,
+    isCheckpoint = false,
     id = null,
   }) {
     this.id = id;
@@ -39,12 +43,33 @@ export class Platform {
     this.style = style;
     this.dormant = Boolean(dormant);
     this.activated = !this.dormant;
+    this.temporary = Boolean(temporary);
+    this.disappearDelay = disappearDelay;
+    this.respawnDelay = respawnDelay;
+    this.disappearTimer = disappearDelay;
+    this.respawnTimer = 0;
+    this.triggered = false;
+    this.vanished = false;
+    this.isCheckpoint = Boolean(isCheckpoint);
+    this.checkpointReached = false;
     this.isMoving = dx !== 0 || dy !== 0;
     this.motionTime = 0;
   }
 
   isSolid() {
-    return !this.dormant || this.activated;
+    if (this.dormant && !this.activated) {
+      return false;
+    }
+    if (this.temporary && this.vanished) {
+      return false;
+    }
+    return true;
+  }
+
+  triggerTemporary() {
+    if (this.temporary && !this.vanished) {
+      this.triggered = true;
+    }
   }
 
   activate() {
@@ -54,6 +79,24 @@ export class Platform {
   update(dt) {
     this.prevX = this.x;
     this.prevY = this.y;
+
+    if (this.temporary) {
+      if (this.vanished) {
+        this.respawnTimer -= dt;
+        if (this.respawnTimer <= 0) {
+          this.vanished = false;
+          this.triggered = false;
+          this.disappearTimer = this.disappearDelay;
+        }
+      } else if (this.triggered) {
+        this.disappearTimer -= dt;
+        if (this.disappearTimer <= 0) {
+          this.vanished = true;
+          this.triggered = false;
+          this.respawnTimer = this.respawnDelay;
+        }
+      }
+    }
 
     if (!this.isMoving) {
       this.deltaX = 0;
@@ -84,20 +127,31 @@ export class Platform {
     ctx.save();
 
     if (!this.isSolid()) {
-      ctx.strokeStyle = 'rgba(98, 232, 255, 0.35)';
-      ctx.fillStyle = 'rgba(98, 232, 255, 0.06)';
+      const label = this.vanished
+        ? `REFORMING (${this.respawnTimer.toFixed(1)}s)`
+        : 'DORMANT CRYSTAL BRIDGE';
+      ctx.strokeStyle = this.vanished ? 'rgba(255, 92, 104, 0.45)' : 'rgba(98, 232, 255, 0.35)';
+      ctx.fillStyle = this.vanished ? 'rgba(255, 92, 104, 0.06)' : 'rgba(98, 232, 255, 0.06)';
       ctx.lineWidth = 1.5;
       ctx.setLineDash([7, 6]);
       ctx.fillRect(x, y, width, height);
       ctx.strokeRect(x, y, width, height);
       ctx.setLineDash([]);
       ctx.font = '700 10px Consolas, monospace';
-      ctx.fillStyle = 'rgba(98, 232, 255, 0.55)';
+      ctx.fillStyle = this.vanished ? 'rgba(255, 92, 104, 0.8)' : 'rgba(98, 232, 255, 0.55)';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('DORMANT CRYSTAL BRIDGE', x + width / 2, y + height / 2);
+      ctx.fillText(label, x + width / 2, y + height / 2);
       ctx.restore();
       return;
+    }
+
+    const shakeX =
+      this.temporary && this.triggered && this.disappearTimer < 1.2
+        ? Math.sin(performance.now() * 0.05) * 2.2
+        : 0;
+    if (shakeX !== 0) {
+      ctx.translate(shakeX, 0);
     }
 
     // Guide rail for moving sky platforms
@@ -128,6 +182,33 @@ export class Platform {
     } else if (this.style === 'crystal-bridge') {
       ctx.fillStyle = 'rgba(98, 232, 255, 0.32)';
       ctx.fillRect(x, y - 2, width, 6);
+    }
+
+    // Disappearing platform timer bar & label
+    if (this.temporary) {
+      const ratio = Math.max(0, this.disappearTimer / this.disappearDelay);
+      ctx.fillStyle = 'rgba(16, 28, 53, 0.85)';
+      ctx.fillRect(x + 12, y + height - 10, width - 24, 5);
+      ctx.fillStyle = ratio < 0.32 ? PALETTE.dangerRed : PALETTE.brassBright;
+      ctx.fillRect(x + 12, y + height - 10, (width - 24) * ratio, 5);
+
+      if (this.triggered) {
+        ctx.font = '700 10px Consolas, monospace';
+        ctx.fillStyle = ratio < 0.32 ? PALETTE.dangerRed : PALETTE.brassBright;
+        ctx.textAlign = 'center';
+        ctx.fillText(`${this.disappearTimer.toFixed(1)}s`, x + width / 2, y - 8);
+      }
+    }
+
+    // Checkpoint lantern post
+    if (this.isCheckpoint) {
+      const cx = x + width / 2;
+      ctx.fillStyle = PALETTE.copper;
+      ctx.fillRect(cx - 3, y - 34, 6, 34);
+      ctx.fillStyle = this.checkpointReached ? PALETTE.emeraldBeacon : PALETTE.brassBright;
+      ctx.beginPath();
+      ctx.arc(cx, y - 38, 6, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     if (this.isMoving) {
@@ -223,6 +304,33 @@ export class Platform {
     } else if (this.style === 'crystal-bridge') {
       ctx.fillStyle = 'rgba(98, 232, 255, 0.32)';
       ctx.fillRect(x, y - 2, width, 6);
+    }
+
+    // Disappearing platform timer bar & label
+    if (this.temporary) {
+      const ratio = Math.max(0, this.disappearTimer / this.disappearDelay);
+      ctx.fillStyle = 'rgba(16, 28, 53, 0.85)';
+      ctx.fillRect(x + 12, y + height - 10, width - 24, 5);
+      ctx.fillStyle = ratio < 0.32 ? PALETTE.dangerRed : PALETTE.brassBright;
+      ctx.fillRect(x + 12, y + height - 10, (width - 24) * ratio, 5);
+
+      if (this.triggered) {
+        ctx.font = '700 10px Consolas, monospace';
+        ctx.fillStyle = ratio < 0.32 ? PALETTE.dangerRed : PALETTE.brassBright;
+        ctx.textAlign = 'center';
+        ctx.fillText(`${this.disappearTimer.toFixed(1)}s`, x + width / 2, y - 8);
+      }
+    }
+
+    // Checkpoint lantern post
+    if (this.isCheckpoint) {
+      const cx = x + width / 2;
+      ctx.fillStyle = PALETTE.copper;
+      ctx.fillRect(cx - 3, y - 34, 6, 34);
+      ctx.fillStyle = this.checkpointReached ? PALETTE.emeraldBeacon : PALETTE.brassBright;
+      ctx.beginPath();
+      ctx.arc(cx, y - 38, 6, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     if (this.isMoving) {
