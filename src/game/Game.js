@@ -192,6 +192,7 @@ export class Game {
       tint: level.theme?.accent ?? '#EAF5FF',
       progressive: level.progressiveFog,
       fogDuration: level.fogDuration,
+      wind: level.wind,
     });
     this.fogInsufficientTimer = 0;
     this.backdrop.setTheme(level.theme);
@@ -218,6 +219,12 @@ export class Game {
         text: 'Welcome, Surveyor! Adjust the telescope angle with Mouse or Q / E.',
         timer: 999,
       };
+    } else if (level.wind) {
+      this.activeHint = {
+        text: 'Stormwind Crossing: aim upwind so your curved trajectory locks onto anchors!',
+        timer: 6.5,
+      };
+      this.shownHints.add('wind_comp');
     } else {
       this.activeHint = {
         text: 'Aim with Mouse (or Q/E). Hold Left Click or F to grapple & swing.',
@@ -471,16 +478,26 @@ export class Game {
     const aimCW = this.input.isDown('KeyE') || this.input.isDown('BracketRight');
     const aimDelta = (aimCW ? 1 : 0) - (aimCCW ? 1 : 0);
 
+    const windVec = this.weather.windConfig
+      ? { x: this.weather.windX, y: this.weather.windY }
+      : null;
+
     if (this.input.pointer.moved || this.input.pointer.justPressed) {
       this.aimControlMode = 'pointer';
     }
     if (aimDelta !== 0) {
       this.aimControlMode = 'keyboard';
-      this.theodolite.adjustAngle(aimDelta * 1.85 * dt, this.player, this.entities.anchors);
+      this.theodolite.adjustAngle(
+        aimDelta * 1.85 * dt,
+        this.player,
+        this.entities.anchors,
+        null,
+        windVec
+      );
     } else if (this.aimControlMode === 'pointer') {
-      this.theodolite.aimAt(this.player, worldPointer, this.entities.anchors);
+      this.theodolite.aimAt(this.player, worldPointer, this.entities.anchors, windVec);
     } else {
-      this.theodolite.adjustAngle(0, this.player, this.entities.anchors);
+      this.theodolite.adjustAngle(0, this.player, this.entities.anchors, null, windVec);
     }
 
     if (this.theodolite.newlyLocked) {
@@ -501,9 +518,10 @@ export class Game {
       } else {
         this.winch.fire(
           this.player,
-          this.theodolite.angle,
+          this.theodolite.effectiveAngle,
           this.entities.anchors,
-          this.theodolite.lockedAnchor
+          this.theodolite.lockedAnchor,
+          windVec
         );
         this.audio.playTone(520, 0.05, 'triangle');
       }
@@ -608,7 +626,8 @@ export class Game {
       this.collisions,
       this.winch,
       this.entities.viaducts,
-      level.worldWidth
+      level.worldWidth,
+      windVec
     );
 
     const anchorContacts = this.collisions.checkAnchorCollisions(

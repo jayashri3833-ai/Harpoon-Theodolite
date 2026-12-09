@@ -49,6 +49,7 @@ export class Winch {
     this.justBlockedByPlatform = false;
     this.lastSnapPoint = null;
     this.lastBlockPoint = null;
+    this.wind = { x: 0, y: 0 };
 
     this.projectile = {
       x: 0,
@@ -69,10 +70,11 @@ export class Winch {
   /**
    * Launches the harpoon tether along the aimed angle toward a candidate anchor.
    */
-  fire(player, angle, anchors = [], preferredAnchor = null) {
+  fire(player, angle, anchors = [], preferredAnchor = null, wind = null) {
     this.justConnected = false;
     this.justSnapped = false;
     this.justBlockedByPlatform = false;
+    this.wind = wind || { x: 0, y: 0 };
 
     const target = preferredAnchor || this._findTargetAnchor(player, angle, anchors);
     this.targetAnchor = target;
@@ -271,8 +273,8 @@ export class Winch {
       return;
     }
 
-    nextX = prevX + Math.cos(this.projectile.angle) * step;
-    nextY = prevY + Math.sin(this.projectile.angle) * step;
+    nextX = prevX + Math.cos(this.projectile.angle) * step + (this.wind.x || 0) * 0.65 * dt;
+    nextY = prevY + Math.sin(this.projectile.angle) * step + (this.wind.y || 0) * 0.65 * dt;
 
     if (collisions && platforms.length > 0) {
       for (const platform of platforms) {
@@ -387,5 +389,6 @@ export class Winch {
     this.justBlockedByPlatform = false;
     this.lastSnapPoint = null;
     this.lastBlockPoint = null;
+    this.wind = { x: 0, y: 0 };
   }
 }

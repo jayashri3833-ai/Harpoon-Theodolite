@@ -20,6 +20,7 @@ export class HUD {
     this.telemetryLabel = null;
     this.visibilityLabel = null;
     this.visibilityFill = null;
+    this.windLabel = null;
     this.connectionsLabel = null;
     this.tensionText = null;
     this.tensionFill = null;
@@ -97,9 +98,12 @@ export class HUD {
     visTrack.appendChild(this.visibilityFill);
     visWrap.append(this.visibilityLabel, visTrack);
 
+    this.windLabel = document.createElement('span');
+    this.windLabel.className = 'hud-wind';
+
     this.connectionsLabel = document.createElement('span');
     this.connectionsLabel.className = 'hud-connections';
-    instrumentLine.append(this.telemetryLabel, visWrap, this.connectionsLabel);
+    instrumentLine.append(this.telemetryLabel, visWrap, this.windLabel, this.connectionsLabel);
 
     center.append(tensionHeader, track, instrumentLine);
 
@@ -204,6 +208,17 @@ export class HUD {
       this.visibilityFill.classList.toggle('is-critical', visPct < 40);
     }
 
+    if (this.windLabel) {
+      if (weather?.windConfig) {
+        const gustTag = weather.isGusting ? ' GUST!' : weather.gustIncoming ? ' !' : '';
+        this.windLabel.textContent = `Wind: ${weather.windDirectionLabel} ${weather.windKnots}kt${gustTag}`;
+        this.windLabel.classList.toggle('is-gust', weather.isGusting || weather.gustIncoming);
+      } else {
+        this.windLabel.textContent = 'Wind: Calm';
+        this.windLabel.classList.remove('is-gust');
+      }
+    }
+
     const bridgeCount = entities.viaducts.filter(
       (v) => v.mode === ViaductModes.BRIDGE && v.active
     ).length;
@@ -284,6 +299,18 @@ export class HUD {
       warnings.push({
         kind: 'fog',
         text: `APPROACHING FOG (${Math.round(weather.visibility * 100)}% VISIBILITY)`,
+      });
+    }
+
+    if (weather?.gustIncoming) {
+      warnings.push({
+        kind: 'danger',
+        text: `STRONG WIND GUST INCOMING (${weather.gustCountdown.toFixed(1)}s ${weather.windDirectionLabel})`,
+      });
+    } else if (weather?.isGusting) {
+      warnings.push({
+        kind: 'caution',
+        text: `STORM GUST ACTIVE (${weather.windDirectionLabel} ${weather.windKnots}kt)`,
       });
     }
 

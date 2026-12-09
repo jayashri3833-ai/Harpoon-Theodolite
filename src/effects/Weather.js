@@ -18,6 +18,16 @@ export class Weather {
     this.fogDensity = 0;
     this.fogApproaching = false;
 
+    this.windConfig = null;
+    this.windTimer = 0;
+    this.windX = 0;
+    this.windY = 0;
+    this.windKnots = 0;
+    this.windDirectionLabel = 'CALM';
+    this.gustIncoming = false;
+    this.gustCountdown = 0;
+    this.isGusting = false;
+
     this.flakes = Array.from({ length: 48 }, () => ({
       x: Math.random() * 1280,
       y: Math.random() * 720,
@@ -47,7 +57,13 @@ export class Weather {
 
   setMode(
     mode = 'clear',
-    { windSpeed = 1.0, tint = PALETTE.cloudWhite, progressive = false, fogDuration = 68 } = {}
+    {
+      windSpeed = 1.0,
+      tint = PALETTE.cloudWhite,
+      progressive = false,
+      fogDuration = 68,
+      wind = null,
+    } = {}
   ) {
     this.mode = mode;
     this.windSpeed = windSpeed;
@@ -58,6 +74,60 @@ export class Weather {
     this.visibility = mode === 'storm' ? 0.78 : progressive ? 0.92 : mode === 'mist' ? 0.9 : 1.0;
     this.fogDensity = 1 - this.visibility;
     this.fogApproaching = false;
+
+    this.windConfig = wind ? { ...wind } : null;
+    this.windTimer = 0;
+    this._syncWindState();
+  }
+
+  _syncWindState() {
+    if (!this.windConfig) {
+      this.windX = 0;
+      this.windY = 0;
+      this.windKnots = 0;
+      this.windDirectionLabel = 'CALM';
+      this.gustIncoming = false;
+      this.gustCountdown = 0;
+      this.isGusting = false;
+      return;
+    }
+
+    const {
+      baseX = -100,
+      baseY = 0,
+      gustX = -230,
+      gustY = -15,
+      cycleDuration = 10.0,
+      gustDuration = 2.8,
+      warningDuration = 1.8,
+    } = this.windConfig;
+
+    const phase = this.windTimer % cycleDuration;
+    const gustStart = Math.max(0.5, cycleDuration - gustDuration);
+    const warnStart = Math.max(0, gustStart - warningDuration);
+
+    if (phase >= gustStart) {
+      this.isGusting = true;
+      this.gustIncoming = false;
+      this.gustCountdown = 0;
+      this.windX = gustX;
+      this.windY = gustY;
+    } else if (phase >= warnStart) {
+      this.isGusting = false;
+      this.gustIncoming = true;
+      this.gustCountdown = gustStart - phase;
+      this.windX = baseX;
+      this.windY = baseY;
+    } else {
+      this.isGusting = false;
+      this.gustIncoming = false;
+      this.gustCountdown = 0;
+      this.windX = baseX;
+      this.windY = baseY;
+    }
+
+    this.windKnots = Math.round(Math.hypot(this.windX, this.windY) / 10);
+    this.windDirectionLabel = this.windX < -5 ? '◄ W' : this.windX > 5 ? '► E' : 'CALM';
   }
 
   restoreVisibility(minVisibility = 0.58) {
@@ -72,8 +142,15 @@ export class Weather {
 
   update(dt, width, height) {
     this.time += dt;
+    if (this.windConfig) {
+      this.windTimer += dt;
+      this._syncWindState();
+    }
+    const gustMultiplier = this.isGusting ? 2.1 : this.gustIncoming ? 1.35 : 1.0;
+    const activeWindSpeed = this.windSpeed * gustMultiplier;
     const speedMultiplier = this.mode === 'storm' ? 3.2 : 1;
-    const windX = (this.mode === 'storm' ? -55 : -18) * this.windSpeed;
+    const windDir = this.windConfig && this.windX > 0 ? 1 : -1;
+    const windX = (this.mode === 'storm' ? 55 : 18) * windDir * activeWindSpeed;
 
     if (this.mode === 'clear') {
       this.visibility = 1.0;
@@ -117,10 +194,13 @@ export class Weather {
     }
 
     for (const streak of this.windStreaks) {
-      streak.x -= streak.speed * this.windSpeed * dt;
+      streak.x += streak.speed * windDir * activeWindSpeed * dt;
       streak.y += Math.sin(this.time * 2.1 + streak.phase) * 9 * dt;
-      if (streak.x + streak.length < -20) {
+      if (windDir < 0 && streak.x + streak.length < -20) {
         streak.x = width + 40;
+        streak.y = (streak.y + 83) % Math.max(200, height - 40);
+      } else if (windDir > 0 && streak.x > width + 20) {
+        streak.x = -streak.length - 40;
         streak.y = (streak.y + 83) % Math.max(200, height - 40);
       }
     }

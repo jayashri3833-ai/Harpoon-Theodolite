@@ -425,6 +425,15 @@ body {
   color: var(--brass-gold);
 }
 
+.hud-wind {
+  color: var(--sky-blue);
+}
+
+.hud-wind.is-gust {
+  color: var(--danger-red);
+  font-weight: 700;
+}
+
 .hud-tension-box {
   flex-direction: column;
   align-items: stretch;

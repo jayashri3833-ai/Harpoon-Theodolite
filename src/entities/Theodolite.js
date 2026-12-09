@@ -8,10 +8,13 @@ import { PALETTE, drawGear, drawGlow } from '../effects/Theme.js';
 export class Theodolite {
   constructor({ range = 420 } = {}) {
     this.angle = -Math.PI / 4;
+    this.effectiveAngle = -Math.PI / 4;
     this.angleDegrees = 315;
     this.range = range;
     this.targetDistance = 220;
     this.reticle = { x: 0, y: 0 };
+    this.wind = { x: 0, y: 0 };
+    this.windActive = false;
     this.lockedAnchor = null;
     this.hoveredExpiredAnchor = null;
     this.alignment = 0;
@@ -36,7 +39,7 @@ export class Theodolite {
     this.recoil = Math.max(0, this.recoil - 26 * dt);
   }
 
-  aimAt(player, worldTarget, anchors = []) {
+  aimAt(player, worldTarget, anchors = [], wind = null) {
     const origin = this.getOrigin(player);
     const dx = worldTarget.x - origin.x;
     const dy = worldTarget.y - origin.y;
@@ -46,10 +49,11 @@ export class Theodolite {
       this.angle = Math.atan2(dy, dx);
     }
     this.targetDistance = Math.min(rawDist, this.range);
+    this.wind = wind || { x: 0, y: 0 };
     this._syncTelemetry(origin, anchors);
   }
 
-  adjustAngle(deltaRadians, player, anchors = [], distance = null) {
+  adjustAngle(deltaRadians, player, anchors = [], distance = null, wind = null) {
     const origin = this.getOrigin(player);
     this.angle = Math.atan2(
       Math.sin(this.angle + deltaRadians),
@@ -58,14 +62,34 @@ export class Theodolite {
     if (distance !== null) {
       this.targetDistance = Math.max(48, Math.min(distance, this.range));
     }
+    if (wind !== null) {
+      this.wind = wind;
+    }
     this._syncTelemetry(origin, anchors);
   }
 
   _syncTelemetry(origin, anchors) {
     this.angleDegrees = ((this.angle * 180) / Math.PI + 360) % 360;
 
+    const windMag = Math.hypot(this.wind.x || 0, this.wind.y || 0);
+    this.windActive = windMag > 8;
+    const rawDist = Math.max(48, Math.min(this.targetDistance, this.range));
+    const driftScale = (rawDist / 300) * 0.24;
+    const driftX = (this.wind.x || 0) * driftScale;
+    const driftY = (this.wind.y || 0) * driftScale;
+    const rawEndX = origin.x + Math.cos(this.angle) * rawDist;
+    const rawEndY = origin.y + Math.sin(this.angle) * rawDist;
+
+    this.effectiveAngle = this.windActive
+      ? Math.atan2(rawEndY + driftY - origin.y, rawEndX + driftX - origin.x)
+      : this.angle;
+
     const prevLock = this.lockedAnchor;
-    const { anchor, expiredAnchor, alignment } = this._evaluateAnchors(origin, this.angle, anchors);
+    const { anchor, expiredAnchor, alignment } = this._evaluateAnchors(
+      origin,
+      this.effectiveAngle,
+      anchors
+    );
     this.lockedAnchor = anchor;
     this.hoveredExpiredAnchor = expiredAnchor;
     this.alignment = alignment;
@@ -75,10 +99,12 @@ export class Theodolite {
       this.reticle.x = anchor.x;
       this.reticle.y = anchor.y;
       this.targetDistance = Math.hypot(anchor.x - origin.x, anchor.y - origin.y);
+    } else if (this.windActive) {
+      this.reticle.x = rawEndX + driftX;
+      this.reticle.y = rawEndY + driftY;
     } else {
-      const dist = Math.max(48, Math.min(this.targetDistance, this.range));
-      this.reticle.x = origin.x + Math.cos(this.angle) * dist;
-      this.reticle.y = origin.y + Math.sin(this.angle) * dist;
+      this.reticle.x = rawEndX;
+      this.reticle.y = rawEndY;
     }
   }
 
@@ -175,7 +201,26 @@ export class Theodolite {
       ctx.restore();
     }
 
-    // Optical sightline beam
+    const startX = origin.x + Math.cos(this.angle) * 20;
+    const startY = origin.y + Math.sin(this.angle) * 20;
+
+    // Show straight raw scope aim line when wind bends the harpoon arc
+    if (this.windActive) {
+      const dist = Math.max(48, Math.min(this.targetDistance, this.range));
+      const rawEndX = origin.x + Math.cos(this.angle) * dist;
+      const rawEndY = origin.y + Math.sin(this.angle) * dist;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(216, 166, 74, 0.28)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 5]);
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+      ctx.lineTo(rawEndX, rawEndY);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Optical sightline / wind-deflected trajectory curve
     const sightGrad = ctx.createLinearGradient(origin.x, origin.y, endX, endY);
     if (isLocked) {
       sightGrad.addColorStop(0, PALETTE.crystalCyan);
@@ -183,7 +228,7 @@ export class Theodolite {
       sightGrad.addColorStop(1, PALETTE.crystalCyan);
     } else {
       sightGrad.addColorStop(0, 'rgba(98, 232, 255, 0.6)');
-      sightGrad.addColorStop(1, 'rgba(216, 166, 74, 0.18)');
+      sightGrad.addColorStop(1, 'rgba(216, 166, 74, 0.22)');
     }
 
     ctx.save();
@@ -192,11 +237,15 @@ export class Theodolite {
     ctx.setLineDash(isLocked ? [10, 4] : [6, 6]);
     ctx.lineDashOffset = -this.pulseTime * (isLocked ? 48 : 20);
     ctx.beginPath();
-    ctx.moveTo(
-      origin.x + Math.cos(this.angle) * 20,
-      origin.y + Math.sin(this.angle) * 20
-    );
-    ctx.lineTo(endX, endY);
+    ctx.moveTo(startX, startY);
+    if (this.windActive) {
+      const dist = Math.hypot(endX - origin.x, endY - origin.y);
+      const ctrlX = origin.x + Math.cos(this.angle) * dist * 0.55;
+      const ctrlY = origin.y + Math.sin(this.angle) * dist * 0.55;
+      ctx.quadraticCurveTo(ctrlX, ctrlY, endX, endY);
+    } else {
+      ctx.lineTo(endX, endY);
+    }
     ctx.stroke();
     ctx.restore();
   }
@@ -240,7 +289,8 @@ export class Theodolite {
     ctx.stroke();
 
     // Compact angle & distance indicator near reticle
-    const label = isLocked ? `LOCK ${degText} • ${distText}` : `${degText} • ${distText}`;
+    const lockPrefix = this.windActive ? 'WIND LOCK' : 'LOCK';
+    const label = isLocked ? `${lockPrefix} ${degText} • ${distText}` : `${degText} • ${distText}`;
     ctx.font = '600 11px Consolas, monospace';
     const boxW = ctx.measureText(label).width + 12;
     const boxX = -boxW / 2;

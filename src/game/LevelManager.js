@@ -72,6 +72,7 @@ export class LevelManager {
       progressiveFog: Boolean(def.progressiveFog),
       fogDuration: def.fogDuration || 68,
       requiredBridges: def.requiredBridges || 0,
+      wind: def.wind ? { ...def.wind } : null,
       spawn: { ...def.spawn },
       goal: { ...def.goal },
       platforms: def.platforms.map((p) => new Platform(p)),

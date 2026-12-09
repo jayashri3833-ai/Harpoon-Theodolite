@@ -149,6 +149,18 @@ export class SkyBackdrop {
       ctx.save();
       ctx.fillStyle = `rgba(234, 245, 255, ${this.lightningFlash})`;
       ctx.fillRect(0, 0, width, height);
+
+      // Distant jagged lightning bolt silhouette during storm flash
+      const boltX = width * (0.22 + ((Math.floor(this.time * 2) % 3) * 0.28));
+      ctx.strokeStyle = `rgba(234, 245, 255, ${Math.min(0.95, this.lightningFlash * 3)})`;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(boltX, 0);
+      ctx.lineTo(boltX - 18, 72);
+      ctx.lineTo(boltX + 12, 130);
+      ctx.lineTo(boltX - 24, 215);
+      ctx.lineTo(boltX + 6, 290);
+      ctx.stroke();
       ctx.restore();
     }
 

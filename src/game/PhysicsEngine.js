@@ -54,7 +54,8 @@ export class PhysicsEngine {
     collisions,
     winch = null,
     viaducts = [],
-    worldWidth = Infinity
+    worldWidth = Infinity,
+    wind = null
   ) {
     const wasGrounded = player.grounded;
     const prevGround = player.groundPlatform;
@@ -68,6 +69,11 @@ export class PhysicsEngine {
 
     if (player.affectedByGravity !== false) {
       player.vy = Math.min(player.vy + this.gravity * dt, this.maxFallSpeed);
+    }
+
+    if (!player.grounded && wind && (wind.x || wind.y)) {
+      player.vx += (wind.x || 0) * 0.42 * dt;
+      player.vy += (wind.y || 0) * 0.22 * dt;
     }
 
     const totalDx = player.vx * dt;
