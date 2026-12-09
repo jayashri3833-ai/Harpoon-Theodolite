@@ -67,6 +67,8 @@ export class LevelManager {
       worldWidth: def.worldWidth,
       worldHeight: def.worldHeight,
       weather: def.weather || 'clear',
+      guidedTutorial: Boolean(def.guidedTutorial),
+      noCableSnap: Boolean(def.noCableSnap),
       spawn: { ...def.spawn },
       goal: { ...def.goal },
       platforms: def.platforms.map((p) => new Platform(p)),

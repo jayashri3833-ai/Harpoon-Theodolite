@@ -147,10 +147,21 @@ export class HUD {
 
     // Objective & Progress
     const remaining = Math.max(0, totalCrystals - collected);
-    this.objectiveLabel.textContent =
-      remaining > 0
-        ? `Obj: Reach Beacon (${remaining} crystal${remaining > 1 ? 's' : ''} left)`
-        : 'Obj: Reach Triangulation Beacon!';
+    const activeBridges = entities.viaducts.filter(
+      (v) => v.mode === ViaductModes.BRIDGE && v.active
+    ).length;
+
+    if (level?.guidedTutorial) {
+      this.objectiveLabel.textContent =
+        activeBridges > 0
+          ? 'Obj: Cross Laser Viaduct to Destination Dock'
+          : 'Obj: Connect Dock Anchors into a Laser Viaduct';
+    } else {
+      this.objectiveLabel.textContent =
+        remaining > 0
+          ? `Obj: Reach Beacon (${remaining} crystal${remaining > 1 ? 's' : ''} left)`
+          : 'Obj: Reach Triangulation Beacon!';
+    }
 
     let progressPct = 0;
     if (level && player) {

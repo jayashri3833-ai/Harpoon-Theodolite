@@ -15,6 +15,7 @@ export class Platform {
     speed = 1.2,
     phase = 0,
     friction = 1.0,
+    style = 'island',
   }) {
     this.baseX = x;
     this.baseY = y;
@@ -32,6 +33,7 @@ export class Platform {
     this.speed = speed;
     this.phase = phase;
     this.friction = friction;
+    this.style = style;
     this.isMoving = dx !== 0 || dy !== 0;
     this.motionTime = 0;
   }
@@ -69,6 +71,21 @@ export class Platform {
     ctx.save();
 
     // Guide rail for moving sky platforms
+    if (this.style === 'cloud-dock') {
+      ctx.fillStyle = 'rgba(234, 245, 255, 0.28)';
+      ctx.beginPath();
+      ctx.arc(x + width * 0.18, y + height + 8, 28, 0, Math.PI * 2);
+      ctx.arc(x + width * 0.42, y + height + 14, 34, 0, Math.PI * 2);
+      ctx.arc(x + width * 0.68, y + height + 10, 30, 0, Math.PI * 2);
+      ctx.arc(x + width * 0.86, y + height + 6, 22, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Dock lanterns at edges
+      ctx.fillStyle = PALETTE.brassBright;
+      ctx.fillRect(x + 12, y - 10, 6, 10);
+      ctx.fillRect(x + width - 18, y - 10, 6, 10);
+    }
+
     if (this.isMoving) {
       const cx = this.baseX + width / 2;
       const cy = this.baseY + height / 2;
@@ -134,6 +151,21 @@ export class Platform {
     ctx.lineWidth = 1.5;
     ctx.strokeRect(x, y, width, height);
     drawRivetRow(ctx, x + 14, x + width - 14, y + 14, 28, PALETTE.brassGold);
+
+    if (this.style === 'cloud-dock') {
+      ctx.fillStyle = 'rgba(234, 245, 255, 0.28)';
+      ctx.beginPath();
+      ctx.arc(x + width * 0.18, y + height + 8, 28, 0, Math.PI * 2);
+      ctx.arc(x + width * 0.42, y + height + 14, 34, 0, Math.PI * 2);
+      ctx.arc(x + width * 0.68, y + height + 10, 30, 0, Math.PI * 2);
+      ctx.arc(x + width * 0.86, y + height + 6, 22, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Dock lanterns at edges
+      ctx.fillStyle = PALETTE.brassBright;
+      ctx.fillRect(x + 12, y - 10, 6, 10);
+      ctx.fillRect(x + width - 18, y - 10, 6, 10);
+    }
 
     if (this.isMoving) {
       ctx.fillStyle = PALETTE.brassGold;

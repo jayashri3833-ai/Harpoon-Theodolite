@@ -42,6 +42,7 @@ export class Winch {
     this.isWarning = false;
     this.overloadTimer = 0;
     this.snapCooldown = 0;
+    this.noSnap = false;
 
     this.justConnected = false;
     this.justSnapped = false;
@@ -167,7 +168,7 @@ export class Winch {
     this.recomputeTension(player);
 
     const effectiveMaxTension = this.maxTension * (this.attachedAnchor.tensionBonus || 1);
-    if (this.tension >= effectiveMaxTension) {
+    if (!this.noSnap && this.tension >= effectiveMaxTension) {
       this.overloadTimer += dt;
       if (this.overloadTimer >= this.overloadDuration || this.tension >= effectiveMaxTension * 1.45) {
         this.snap(player);
@@ -193,8 +194,8 @@ export class Winch {
     const extension = Math.max(0, this.currentLength - this.restLength);
     this.tension = this.stiffness * extension + this.scrapeTension;
     const effectiveMaxTension = this.maxTension * (this.attachedAnchor.tensionBonus || 1);
-    this.tensionRatio = Math.min(1.4, this.tension / effectiveMaxTension);
-    this.isWarning = this.tensionRatio >= this.warningRatio;
+    this.tensionRatio = Math.min(this.noSnap ? 0.68 : 1.4, this.tension / effectiveMaxTension);
+    this.isWarning = !this.noSnap && this.tensionRatio >= this.warningRatio;
   }
 
   _updateLaunching(player, dt, platforms = [], collisions = null) {
@@ -380,6 +381,7 @@ export class Winch {
     this.isWarning = false;
     this.overloadTimer = 0;
     this.snapCooldown = 0;
+    this.noSnap = false;
     this.justConnected = false;
     this.justSnapped = false;
     this.justBlockedByPlatform = false;

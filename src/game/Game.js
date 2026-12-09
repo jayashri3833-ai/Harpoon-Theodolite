@@ -11,7 +11,7 @@ import { Player } from '../entities/Player.js';
 import { AnchorTypes } from '../entities/Anchor.js';
 import { ViaductModes, LaserViaduct } from '../entities/LaserViaduct.js';
 import { Theodolite } from '../entities/Theodolite.js';
-import { Winch } from '../entities/Winch.js';
+import { Winch, WinchStates } from '../entities/Winch.js';
 import { Tether } from '../entities/Tether.js';
 import { Particles } from '../effects/Particles.js';
 import { Weather } from '../effects/Weather.js';
@@ -83,6 +83,8 @@ export class Game {
     this.returnToPlayingFromHelp = false;
     this.activeHint = null;
     this.shownHints = new Set();
+    this.guidedStep = 0;
+    this.guidedInitialAngle = 0;
     this.levelClearSequence = {
       active: false,
       timer: 0,
@@ -181,6 +183,7 @@ export class Game {
     this.player = new Player(level.spawn);
     this.entities.loadLevel(level, this.player);
     this.winch.reset();
+    this.winch.noSnap = Boolean(level.noCableSnap);
     this.tether.reset();
     this.particles.clear();
     this.weather.setMode(level.weather, {
@@ -203,11 +206,21 @@ export class Game {
     this.selectedPairAnchor = null;
     this.invalidConnectionEffect = null;
     this.returnToPlayingFromHelp = false;
-    this.activeHint = {
-      text: 'Aim with Mouse (or Q/E). Hold Left Click or F to grapple & swing.',
-      timer: 5.5,
-    };
-    this.shownHints.add('basics');
+    this.shownHints.clear();
+    this.guidedStep = 0;
+    this.guidedInitialAngle = this.theodolite.angle;
+    if (level.guidedTutorial) {
+      this.activeHint = {
+        text: 'Welcome, Surveyor! Adjust the telescope angle with Mouse or Q / E.',
+        timer: 999,
+      };
+    } else {
+      this.activeHint = {
+        text: 'Aim with Mouse (or Q/E). Hold Left Click or F to grapple & swing.',
+        timer: 5.5,
+      };
+      this.shownHints.add('basics');
+    }
     this.levelClearSequence.active = false;
     this.levelClearSequence.timer = 0;
   }
@@ -717,6 +730,11 @@ export class Game {
   }
 
   _updateContextualHints(dt, level) {
+    if (level.guidedTutorial) {
+      this._updateGuidedTutorial(level);
+      return;
+    }
+
     if (this.activeHint) {
       this.activeHint.timer -= dt;
       if (this.activeHint.timer <= 0) {
@@ -753,6 +771,75 @@ export class Game {
         'pulsed_viaduct',
         'Pulsed Optical Viaduct ahead — cross only during its safe blue phase!'
       );
+    }
+  }
+
+  _updateGuidedTutorial(level) {
+    const anchors = this.entities.anchors;
+    const anchorA = anchors[0];
+    const hasBridge = this.entities.viaducts.some(
+      (v) => v.mode === ViaductModes.BRIDGE && v.active
+    );
+
+    if (hasBridge && this.guidedStep < 4) {
+      this.guidedStep = 4;
+      this.activeHint = {
+        text: 'Your laser viaduct is ready! Cross the glowing blue bridge to the destination dock.',
+        timer: 999,
+      };
+      return;
+    }
+
+    switch (this.guidedStep) {
+      case 0:
+        if (Math.abs(this.theodolite.angle - this.guidedInitialAngle) > 0.14) {
+          this.guidedStep = 1;
+          this.activeHint = {
+            text: 'Align the reticle with the glowing Anchor 1 target.',
+            timer: 999,
+          };
+        }
+        break;
+      case 1:
+        if (anchorA && this.theodolite.lockedAnchor === anchorA) {
+          this.guidedStep = 2;
+          this.activeHint = {
+            text: 'Launch your tether! Hold Left Click (or F) to test latching onto Anchor 1.',
+            timer: 999,
+          };
+        }
+        break;
+      case 2:
+        if (this.winch.justConnected || this.winch.state === WinchStates.ATTACHED) {
+          this.guidedStep = 3;
+          this.activeHint = {
+            text: 'Connect the docks: Right Click (or G) Anchor 1, then Anchor 2 across the chasm.',
+            timer: 999,
+          };
+        }
+        break;
+      case 3:
+        if (this.selectedPairAnchor === anchorA) {
+          this.activeHint = {
+            text: 'Anchor 1 selected! Now Right Click (or G) Anchor 2 across the chasm.',
+            timer: 999,
+          };
+        } else {
+          this.activeHint = {
+            text: 'Connect the docks: Right Click (or G) Anchor 1, then Anchor 2 across the chasm.',
+            timer: 999,
+          };
+        }
+        break;
+      case 4:
+        if (this.player.x >= level.goal.x - 140) {
+          this.guidedStep = 5;
+          this.activeHint = null;
+        }
+        break;
+      default:
+        this.activeHint = null;
+        break;
     }
   }
 
@@ -956,6 +1043,9 @@ export class Game {
         particles: this.particles,
       });
       this._renderPairingOverlays(ctx);
+      if (level.guidedTutorial) {
+        this._renderGuidedTargetIndicator(ctx, level);
+      }
       ctx.restore();
     }
 
@@ -970,6 +1060,75 @@ export class Game {
       ctx.fillRect(0, 0, width, height);
       ctx.restore();
     }
+  }
+
+  _renderGuidedTargetIndicator(ctx, level) {
+    if (this.guidedStep >= 5 || !this.state.is(GameStates.PLAYING)) {
+      return;
+    }
+
+    const anchors = this.entities.anchors;
+    let targetX = null;
+    let targetY = null;
+    let label = '';
+
+    if (this.guidedStep >= 1 && this.guidedStep <= 2 && anchors[0]) {
+      targetX = anchors[0].x;
+      targetY = anchors[0].y;
+      label = 'TARGET: ANCHOR 1';
+    } else if (this.guidedStep === 3) {
+      if (!this.selectedPairAnchor && anchors[0]) {
+        targetX = anchors[0].x;
+        targetY = anchors[0].y;
+        label = 'PAIR: ANCHOR 1 (G / R-CLICK)';
+      } else if (anchors[1]) {
+        targetX = anchors[1].x;
+        targetY = anchors[1].y;
+        label = 'PAIR: ANCHOR 2 (G / R-CLICK)';
+      }
+    } else if (this.guidedStep === 4) {
+      targetX = level.goal.x + level.goal.width / 2;
+      targetY = level.goal.y - 10;
+      label = 'DESTINATION DOCK';
+    }
+
+    if (targetX === null || targetY === null) {
+      return;
+    }
+
+    const bob = Math.sin(performance.now() * 0.006) * 5;
+    const pulseR = 22 + Math.sin(performance.now() * 0.005) * 4;
+
+    ctx.save();
+    ctx.strokeStyle = PALETTE.crystalCyan;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(targetX, targetY, pulseR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Downward indicator chevron
+    const arrowY = targetY - 34 + bob;
+    ctx.fillStyle = PALETTE.brassBright;
+    ctx.beginPath();
+    ctx.moveTo(targetX, arrowY + 10);
+    ctx.lineTo(targetX - 7, arrowY);
+    ctx.lineTo(targetX + 7, arrowY);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.font = '700 11px Consolas, monospace';
+    const textW = ctx.measureText(label).width + 12;
+    ctx.fillStyle = 'rgba(16, 28, 53, 0.88)';
+    ctx.strokeStyle = PALETTE.brassGold;
+    ctx.lineWidth = 1;
+    ctx.fillRect(targetX - textW / 2, arrowY - 22, textW, 17);
+    ctx.strokeRect(targetX - textW / 2, arrowY - 22, textW, 17);
+
+    ctx.fillStyle = PALETTE.crystalCyan;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, targetX, arrowY - 13);
+    ctx.restore();
   }
 
   _renderPairingOverlays(ctx) {
