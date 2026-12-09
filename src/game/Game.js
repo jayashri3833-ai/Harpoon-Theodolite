@@ -80,6 +80,9 @@ export class Game {
     this.tetherFeedbackText = '';
     this.selectedPairAnchor = null;
     this.invalidConnectionEffect = null;
+    this.returnToPlayingFromHelp = false;
+    this.activeHint = null;
+    this.shownHints = new Set();
     this.levelClearSequence = {
       active: false,
       timer: 0,
@@ -199,6 +202,12 @@ export class Game {
     this.tetherFeedbackText = '';
     this.selectedPairAnchor = null;
     this.invalidConnectionEffect = null;
+    this.returnToPlayingFromHelp = false;
+    this.activeHint = {
+      text: 'Aim with Mouse (or Q/E). Hold Left Click or F to grapple & swing.',
+      timer: 5.5,
+    };
+    this.shownHints.add('basics');
     this.levelClearSequence.active = false;
     this.levelClearSequence.timer = 0;
   }
@@ -275,6 +284,45 @@ export class Game {
     }
   }
 
+  toggleSound() {
+    const next = !this.saveManager.data.settings.soundEnabled;
+    this.saveManager.updateSettings({ soundEnabled: next });
+    this.audio.updateSettings(this.saveManager.data.settings);
+    if (next) {
+      this.playMenuClick();
+    }
+    this.ui.hud.refresh();
+  }
+
+  openHelp() {
+    if (this.state.is(GameStates.PLAYING) || this.state.is(GameStates.PAUSED)) {
+      this.returnToPlayingFromHelp = true;
+      this.input.reset();
+      this.state.set(GameStates.TUTORIAL);
+    } else {
+      this.returnToPlayingFromHelp = false;
+      this.state.set(GameStates.TUTORIAL);
+    }
+  }
+
+  closeHelp() {
+    if (this.returnToPlayingFromHelp) {
+      this.returnToPlayingFromHelp = false;
+      this.loop.resetClock();
+      this.state.set(GameStates.PLAYING);
+    } else {
+      this.state.set(GameStates.MENU);
+    }
+  }
+
+  _triggerContextualHint(key, text, duration = 5.0) {
+    if (this.shownHints.has(key)) {
+      return;
+    }
+    this.shownHints.add(key);
+    this.activeHint = { text, timer: duration };
+  }
+
   playMenuClick() {
     this.audio.playTone(580, 0.05, 'triangle');
   }
@@ -326,6 +374,16 @@ export class Game {
     if (this.transition.phase === 'idle' && (this.input.wasPressed('Escape') || this.input.wasPressed('KeyP'))) {
       if (this.state.is(GameStates.PLAYING) || this.state.is(GameStates.PAUSED)) {
         this.togglePause();
+      } else if (this.state.is(GameStates.TUTORIAL) && this.returnToPlayingFromHelp) {
+        this.closeHelp();
+      }
+    }
+
+    if (this.transition.phase === 'idle' && this.state.is(GameStates.PLAYING)) {
+      if (this.input.wasPressed('KeyM')) {
+        this.toggleSound();
+      } else if (this.input.wasPressed('KeyH')) {
+        this.openHelp();
       }
     }
 
@@ -486,6 +544,23 @@ export class Game {
       this.audio.playTone(1040, 0.05, 'sine');
       this.tetherFeedbackText = 'ANCHOR CONNECTED';
       this.tetherFeedbackTimer = 0.9;
+
+      if (this.winch.attachedAnchor.type === AnchorTypes.TEMPORARY) {
+        this._triggerContextualHint(
+          'temporary_anchor',
+          'Temporary Copper Anchor decaying — swing clear before the ring depletes!'
+        );
+      } else if (this.winch.attachedAnchor.type === AnchorTypes.REINFORCED) {
+        this._triggerContextualHint(
+          'reinforced_anchor',
+          'Reinforced Anchor latched — tolerates 1.65× cable tension for power swings.'
+        );
+      } else {
+        this._triggerContextualHint(
+          'reeling',
+          'Press W / S (or Up / Down) while tethered to reel cable length in or out.'
+        );
+      }
     }
 
     if (this.winch.justSnapped) {
@@ -636,8 +711,49 @@ export class Game {
     this.particles.update(dt);
     this.backdrop.update(dt, this.logicalWidth);
     this.weather.update(dt, this.logicalWidth, this.logicalHeight);
+    this._updateContextualHints(dt, level);
     this.camera.follow(this.player, dt);
     this.ui.hud.refresh();
+  }
+
+  _updateContextualHints(dt, level) {
+    if (this.activeHint) {
+      this.activeHint.timer -= dt;
+      if (this.activeHint.timer <= 0) {
+        this.activeHint = null;
+      }
+    }
+
+    if (
+      this.theodolite.lockedAnchor?.type === AnchorTypes.CRYSTAL &&
+      !this.shownHints.has('crystal_bridge')
+    ) {
+      this._triggerContextualHint(
+        'crystal_bridge',
+        'Crystal Anchor detected! Right Click (or G) two paired anchors to form a Laser Viaduct bridge.'
+      );
+    }
+
+    if (
+      this.entities.platforms.some((p) => p.isMoving && Math.abs(p.x - this.player.x) < 260)
+    ) {
+      this._triggerContextualHint(
+        'moving_platform',
+        'Moving Sky Platform ahead — land cleanly and ride its momentum.'
+      );
+    }
+
+    if (
+      level.viaducts?.length > 0 &&
+      this.entities.viaducts.some(
+        (v) => v.mode === ViaductModes.HAZARD && Math.abs(v.x - this.player.x) < 300
+      )
+    ) {
+      this._triggerContextualHint(
+        'pulsed_viaduct',
+        'Pulsed Optical Viaduct ahead — cross only during its safe blue phase!'
+      );
+    }
   }
 
   _updateLevelClearSequence(dt, level) {

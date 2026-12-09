@@ -1,8 +1,7 @@
 import { PALETTE } from './Theme.js';
 
 /**
- * Ambient atmospheric weather and wind particle system:
- * flowing wind streaks, drifting sky motes, mist, and storm rain.
+ * Ambient atmospheric weather, wind particle system, and dynamic fog visibility.
  */
 export class Weather {
   constructor() {
@@ -10,6 +9,10 @@ export class Weather {
     this.windSpeed = 1.0;
     this.tint = PALETTE.cloudWhite;
     this.time = 0;
+
+    this.visibility = 1.0;
+    this.fogDensity = 0;
+    this.fogApproaching = false;
 
     this.flakes = Array.from({ length: 48 }, () => ({
       x: Math.random() * 1280,
@@ -33,12 +36,31 @@ export class Weather {
     this.mode = mode;
     this.windSpeed = windSpeed;
     this.tint = tint;
+    this.visibility = mode === 'storm' ? 0.78 : mode === 'mist' ? 0.9 : 1.0;
+    this.fogDensity = 1 - this.visibility;
+    this.fogApproaching = false;
   }
 
   update(dt, width, height) {
     this.time += dt;
     const speedMultiplier = this.mode === 'storm' ? 3.2 : 1;
     const windX = (this.mode === 'storm' ? -55 : -18) * this.windSpeed;
+
+    // Gentle rolling fog bank cycle so visibility fluctuates naturally
+    if (this.mode === 'clear') {
+      this.visibility = 1.0;
+      this.fogDensity = 0;
+      this.fogApproaching = false;
+    } else {
+      const baseVis = this.mode === 'storm' ? 0.68 : 0.82;
+      const swing = this.mode === 'storm' ? 0.18 : 0.14;
+      const wave = Math.sin(this.time * 0.24);
+      const waveDerivative = Math.cos(this.time * 0.24);
+      this.visibility = Math.max(0.45, Math.min(1, baseVis + wave * swing));
+      this.fogDensity = Math.max(0, 1 - this.visibility);
+      this.fogApproaching =
+        this.visibility < 0.72 || (waveDerivative < -0.45 && this.visibility < 0.82);
+    }
 
     for (const flake of this.flakes) {
       flake.y += flake.speed * speedMultiplier * dt;
@@ -64,6 +86,17 @@ export class Weather {
 
   render(ctx) {
     ctx.save();
+
+    // Rolling atmospheric fog veil proportional to fogDensity
+    if (this.fogDensity > 0.04) {
+      const { width, height } = ctx.canvas;
+      const veilAlpha = Math.min(0.28, this.fogDensity * 0.45);
+      const grad = ctx.createLinearGradient(0, 0, 0, height);
+      grad.addColorStop(0, `rgba(234, 245, 255, ${veilAlpha * 0.45})`);
+      grad.addColorStop(1, `rgba(86, 185, 232, ${veilAlpha})`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, height);
+    }
 
     // Flowing wind streak particles across all sky levels
     for (const streak of this.windStreaks) {

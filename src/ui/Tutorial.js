@@ -50,11 +50,11 @@ export class Tutorial {
     const backBtn = document.createElement('button');
     backBtn.type = 'button';
     backBtn.className = 'btn btn-primary';
-    backBtn.textContent = 'Back to Menu';
+    backBtn.textContent = this.game.returnToPlayingFromHelp ? 'Resume Survey' : 'Back to Menu';
     backBtn.addEventListener('pointerenter', () => this.game.playMenuHover());
     backBtn.addEventListener('click', () => {
       this.game.playMenuClick();
-      this.game.state.set(GameStates.MENU);
+      this.game.closeHelp();
     });
 
     row.appendChild(backBtn);
