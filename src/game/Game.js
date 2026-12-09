@@ -91,6 +91,7 @@ export class Game {
     this.opticalChainSolved = false;
     this.tethersRemaining = 0;
     this.completedSequenceOrder = 0;
+    this.finaleBurstStep = 0;
     this.levelClearSequence = {
       active: false,
       timer: 0,
@@ -229,6 +230,12 @@ export class Game {
         text: 'Welcome, Surveyor! Adjust the telescope angle with Mouse or Q / E.',
         timer: 999,
       };
+    } else if (level.isFinale) {
+      this.activeHint = {
+        text: 'Sky Whale Finale: link Stage 1 (1A-1B), solve C1→C2→Core, then Stage 2 & 3 to ignite the Beacon!',
+        timer: 7.5,
+      };
+      this.shownHints.add('finale_intro');
     } else if (level.maxTethers > 0) {
       this.activeHint = {
         text: 'The Vanishing Dock: connect Stage 1 (1A-1B) then Stage 2 (2A-2B) before platforms vanish!',
@@ -256,6 +263,8 @@ export class Game {
     }
     this.levelClearSequence.active = false;
     this.levelClearSequence.timer = 0;
+    this.levelClearSequence.duration = level.isFinale ? 1.75 : 0.55;
+    this.finaleBurstStep = 0;
   }
 
   startLevel(levelNumber = 1) {
@@ -837,19 +846,34 @@ export class Game {
         this._triggerInvalidFeedback(
           `CONNECT ${level.requiredBridges} BRIDGES FIRST (${activeBridges}/${level.requiredBridges})`
         );
+      } else if (
+        (level.requiredSequenceOrder > 0 &&
+          this.completedSequenceOrder < level.requiredSequenceOrder) ||
+        (level.requireOpticalChain && !this.opticalChainSolved)
+      ) {
+        this._triggerInvalidFeedback(
+          'ACTIVATE COMPLETE VIADUCT NETWORK & CRYSTAL CHAIN FIRST!'
+        );
       } else {
         this.winch.reset();
         this.tether.reset();
         this.player.triggerVictory();
         this.levelClearSequence.active = true;
         this.levelClearSequence.timer = 0;
+        this.finaleBurstStep = 0;
         this.particles.emitBurst(
           level.goal.x + level.goal.width / 2,
           level.goal.y + level.goal.height / 2,
           PALETTE.crystalCyan,
-          18
+          level.isFinale ? 28 : 18
         );
         this.audio.playTone(760, 0.14);
+        if (level.isFinale) {
+          this.audio.playTone(1020, 0.2, 'sine');
+          if (this.saveManager.data.settings.screenShake) {
+            this.camera.shake(6, 0.35);
+          }
+        }
         return;
       }
     }
@@ -988,6 +1012,18 @@ export class Game {
     this.backdrop.update(dt, this.logicalWidth);
     this.weather.update(dt, this.logicalWidth, this.logicalHeight);
     this.camera.follow(this.player, dt);
+
+    if (level.isFinale) {
+      const stepIndex = Math.floor(this.levelClearSequence.timer / 0.32);
+      if (stepIndex > this.finaleBurstStep) {
+        this.finaleBurstStep = stepIndex;
+        const bx = level.goal.x + level.goal.width / 2 + (Math.random() - 0.5) * 90;
+        const by = level.goal.y + level.goal.height / 2 - Math.random() * 80;
+        const color = stepIndex % 2 === 0 ? PALETTE.brassBright : PALETTE.crystalCyan;
+        this.particles.emitBurst(bx, by, color, 16);
+        this.audio.playTone(660 + stepIndex * 110, 0.12, 'sine');
+      }
+    }
 
     if (this.levelClearSequence.timer >= this.levelClearSequence.duration) {
       this.levelClearSequence.active = false;
@@ -1193,6 +1229,9 @@ export class Game {
       });
       this._renderPairingOverlays(ctx);
       this._renderAnchorIndicators(ctx);
+      if (this.levelClearSequence.active && level.isFinale) {
+        this._renderFinaleVictoryEffects(ctx, level);
+      }
       if (level.guidedTutorial) {
         this._renderGuidedTargetIndicator(ctx, level);
       }
@@ -1399,6 +1438,38 @@ export class Game {
         ctx.stroke();
       }
       ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  _renderFinaleVictoryEffects(ctx, level) {
+    const cx = level.goal.x + level.goal.width / 2;
+    const cy = level.goal.y + level.goal.height / 2;
+    const progress = Math.min(1, this.levelClearSequence.timer / this.levelClearSequence.duration);
+
+    ctx.save();
+
+    // Towering skyward light pillar from the awakened Central Beacon
+    const beamWidth = 42 + Math.sin(progress * Math.PI) * 58;
+    const beamGrad = ctx.createLinearGradient(cx - beamWidth / 2, 0, cx + beamWidth / 2, 0);
+    beamGrad.addColorStop(0, 'rgba(98, 232, 255, 0)');
+    beamGrad.addColorStop(0.5, 'rgba(234, 245, 255, 0.72)');
+    beamGrad.addColorStop(1, 'rgba(98, 232, 255, 0)');
+    ctx.fillStyle = beamGrad;
+    ctx.fillRect(cx - beamWidth / 2, 0, beamWidth, cy);
+
+    // Expanding harmonic brass & crystal shockwave rings
+    for (let i = 0; i < 3; i += 1) {
+      const ringPhase = (progress * 2.2 - i * 0.3) % 1;
+      if (ringPhase > 0) {
+        ctx.globalAlpha = (1 - ringPhase) * 0.85;
+        ctx.strokeStyle = i % 2 === 0 ? PALETTE.crystalCyan : PALETTE.brassBright;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 24 + ringPhase * 220, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     }
 
     ctx.restore();

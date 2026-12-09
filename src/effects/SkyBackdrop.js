@@ -29,6 +29,7 @@ export class SkyBackdrop {
       aurora: false,
       lightning: false,
       windSpeed: 1.0,
+      isFinale: false,
     };
 
     this.starField = Array.from({ length: 58 }, (_, idx) => ({
@@ -138,6 +139,16 @@ export class SkyBackdrop {
     this._renderSunlight(ctx, width, height);
     this._renderCloudsByLayer(ctx, width, camera, 0);
     this._renderSkyWhales(ctx, width, camera);
+    if (this.theme.isFinale) {
+      this._drawSkyWhale(
+        ctx,
+        width * 0.52 - (camera.x * 0.08) % 240,
+        height * 0.32 + Math.sin(this.time * 0.65) * 9,
+        2.15,
+        true,
+        1.1
+      );
+    }
     this._renderDistantIslandsByLayer(ctx, width, camera, 0);
     this._renderBirds(ctx, width, camera);
     this._renderCloudsByLayer(ctx, width, camera, 1);

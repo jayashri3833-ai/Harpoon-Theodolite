@@ -25,7 +25,9 @@ export class VictoryScreen {
 
     const title = document.createElement('h2');
     title.className = 'ui-title';
-    title.textContent = 'Beacon Triangulated';
+    title.textContent = level?.isFinale
+      ? 'Sky-Whale Network Restored!'
+      : 'Beacon Triangulated';
 
     const starBar = document.createElement('p');
     starBar.className = 'victory-stars';

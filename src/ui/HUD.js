@@ -175,6 +175,13 @@ export class HUD {
         activeBridges < level.requiredBridges
           ? `Obj: Connect Bridges (${activeBridges}/${level.requiredBridges}) & Reach Dock`
           : 'Obj: Cross to Destination Dock before Fog Closes!';
+    } else if (level?.isFinale) {
+      const seq = this.game.completedSequenceOrder;
+      const chainDone = this.game.opticalChainSolved ? '✓' : '○';
+      this.objectiveLabel.textContent =
+        seq >= 3 && this.game.opticalChainSolved
+          ? 'Obj: Ignite the Central Sky-Whale Beacon!'
+          : `Obj: Bridges ${seq}/3 • Crystal Chain ${chainDone}`;
     } else if (level?.maxTethers > 0) {
       this.objectiveLabel.textContent =
         this.game.completedSequenceOrder < 2
