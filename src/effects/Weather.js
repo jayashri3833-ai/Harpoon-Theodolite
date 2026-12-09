@@ -1,7 +1,8 @@
 import { PALETTE } from './Theme.js';
 
 /**
- * Ambient atmospheric weather, wind particle system, and dynamic fog visibility.
+ * Ambient atmospheric weather, wind particle system, and moving fog banks
+ * supporting both cyclic mist and progressive fog encroachment.
  */
 export class Weather {
   constructor() {
@@ -10,6 +11,9 @@ export class Weather {
     this.tint = PALETTE.cloudWhite;
     this.time = 0;
 
+    this.progressive = false;
+    this.fogDuration = 68;
+    this.fogElapsed = 0;
     this.visibility = 1.0;
     this.fogDensity = 0;
     this.fogApproaching = false;
@@ -30,15 +34,40 @@ export class Weather {
       alpha: 0.08 + (idx % 3) * 0.06,
       phase: idx * 0.8,
     }));
+
+    this.fogBanks = Array.from({ length: 8 }, (_, idx) => ({
+      x: 320 + idx * 170,
+      y: 120 + (idx % 4) * 145,
+      radiusX: 160 + (idx % 3) * 65,
+      radiusY: 75 + (idx % 2) * 35,
+      speed: 18 + (idx % 3) * 8,
+      phase: idx * 1.1,
+    }));
   }
 
-  setMode(mode = 'clear', { windSpeed = 1.0, tint = PALETTE.cloudWhite } = {}) {
+  setMode(
+    mode = 'clear',
+    { windSpeed = 1.0, tint = PALETTE.cloudWhite, progressive = false, fogDuration = 68 } = {}
+  ) {
     this.mode = mode;
     this.windSpeed = windSpeed;
     this.tint = tint;
-    this.visibility = mode === 'storm' ? 0.78 : mode === 'mist' ? 0.9 : 1.0;
+    this.progressive = progressive;
+    this.fogDuration = Math.max(20, fogDuration);
+    this.fogElapsed = 0;
+    this.visibility = mode === 'storm' ? 0.78 : progressive ? 0.92 : mode === 'mist' ? 0.9 : 1.0;
     this.fogDensity = 1 - this.visibility;
     this.fogApproaching = false;
+  }
+
+  restoreVisibility(minVisibility = 0.58) {
+    if (!this.progressive) {
+      return;
+    }
+    this.visibility = Math.max(this.visibility, minVisibility);
+    const ratio = Math.max(0, Math.min(1, (0.92 - this.visibility) / 0.8));
+    this.fogElapsed = ratio * this.fogDuration;
+    this.fogDensity = 1 - this.visibility;
   }
 
   update(dt, width, height) {
@@ -46,11 +75,17 @@ export class Weather {
     const speedMultiplier = this.mode === 'storm' ? 3.2 : 1;
     const windX = (this.mode === 'storm' ? -55 : -18) * this.windSpeed;
 
-    // Gentle rolling fog bank cycle so visibility fluctuates naturally
     if (this.mode === 'clear') {
       this.visibility = 1.0;
       this.fogDensity = 0;
       this.fogApproaching = false;
+    } else if (this.progressive) {
+      this.fogElapsed += dt;
+      const t = Math.min(1, this.fogElapsed / this.fogDuration);
+      const rollWave = Math.sin(this.time * 0.45) * 0.04;
+      this.visibility = Math.max(0.12, Math.min(0.95, 0.92 - t * 0.8 + rollWave));
+      this.fogDensity = Math.max(0, 1 - this.visibility);
+      this.fogApproaching = this.visibility < 0.72;
     } else {
       const baseVis = this.mode === 'storm' ? 0.68 : 0.82;
       const swing = this.mode === 'storm' ? 0.18 : 0.14;
@@ -60,6 +95,13 @@ export class Weather {
       this.fogDensity = Math.max(0, 1 - this.visibility);
       this.fogApproaching =
         this.visibility < 0.72 || (waveDerivative < -0.45 && this.visibility < 0.82);
+    }
+
+    for (const bank of this.fogBanks) {
+      bank.x -= bank.speed * this.windSpeed * dt;
+      if (bank.x + bank.radiusX < -60) {
+        bank.x = width + bank.radiusX + 40;
+      }
     }
 
     for (const flake of this.flakes) {
@@ -84,18 +126,36 @@ export class Weather {
     }
   }
 
-  render(ctx) {
+  render(ctx, width = 1280, height = 720) {
     ctx.save();
 
-    // Rolling atmospheric fog veil proportional to fogDensity
+    // Rolling atmospheric fog veil + far-side drifting fog banks
     if (this.fogDensity > 0.04) {
-      const { width, height } = ctx.canvas;
-      const veilAlpha = Math.min(0.28, this.fogDensity * 0.45);
-      const grad = ctx.createLinearGradient(0, 0, 0, height);
-      grad.addColorStop(0, `rgba(234, 245, 255, ${veilAlpha * 0.45})`);
-      grad.addColorStop(1, `rgba(86, 185, 232, ${veilAlpha})`);
+      const veilAlpha = Math.min(0.46, this.fogDensity * 0.54);
+      const grad = ctx.createLinearGradient(0, 0, width, 0);
+      grad.addColorStop(0, `rgba(234, 245, 255, ${veilAlpha * 0.35})`);
+      grad.addColorStop(0.55, `rgba(169, 197, 223, ${veilAlpha * 0.65})`);
+      grad.addColorStop(1, `rgba(234, 245, 255, ${veilAlpha * (this.progressive ? 1.15 : 0.8)})`);
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, width, height);
+
+      for (const bank of this.fogBanks) {
+        const yBob = bank.y + Math.sin(this.time * 0.6 + bank.phase) * 14;
+        const bankGrad = ctx.createRadialGradient(
+          bank.x,
+          yBob,
+          bank.radiusY * 0.2,
+          bank.x,
+          yBob,
+          bank.radiusX
+        );
+        bankGrad.addColorStop(0, `rgba(234, 245, 255, ${Math.min(0.4, this.fogDensity * 0.48)})`);
+        bankGrad.addColorStop(1, 'rgba(234, 245, 255, 0)');
+        ctx.fillStyle = bankGrad;
+        ctx.beginPath();
+        ctx.ellipse(bank.x, yBob, bank.radiusX, bank.radiusY, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     // Flowing wind streak particles across all sky levels

@@ -85,6 +85,7 @@ export class Game {
     this.shownHints = new Set();
     this.guidedStep = 0;
     this.guidedInitialAngle = 0;
+    this.fogInsufficientTimer = 0;
     this.levelClearSequence = {
       active: false,
       timer: 0,
@@ -189,7 +190,10 @@ export class Game {
     this.weather.setMode(level.weather, {
       windSpeed: level.theme?.windSpeed ?? 1.0,
       tint: level.theme?.accent ?? '#EAF5FF',
+      progressive: level.progressiveFog,
+      fogDuration: level.fogDuration,
     });
+    this.fogInsufficientTimer = 0;
     this.backdrop.setTheme(level.theme);
     this.camera.setBounds(level.worldWidth, level.worldHeight);
     this.camera.follow(this.player, 1);
@@ -262,6 +266,8 @@ export class Game {
       this.player.grounded = false;
       this.winch.reset();
       this.tether.reset();
+      this.weather.restoreVisibility(0.6);
+      this.fogInsufficientTimer = 0;
       this.camera.follow(this.player, 1);
       this.state.set(GameStates.PLAYING);
       this.audio.playTone(480, 0.08);
@@ -705,20 +711,41 @@ export class Game {
       return;
     }
 
+    if (level.progressiveFog) {
+      if (this.weather.visibility <= 0.15) {
+        this.fogInsufficientTimer += dt;
+        if (this.fogInsufficientTimer >= 2.0) {
+          this._triggerGameOver('Dense sky-fog obscured the far triangulation beacons.');
+          return;
+        }
+      } else {
+        this.fogInsufficientTimer = Math.max(0, this.fogInsufficientTimer - dt);
+      }
+    }
+
     if (this.collisions.intersectsAABB(this.player.getBounds(), level.goal)) {
-      this.winch.reset();
-      this.tether.reset();
-      this.player.triggerVictory();
-      this.levelClearSequence.active = true;
-      this.levelClearSequence.timer = 0;
-      this.particles.emitBurst(
-        level.goal.x + level.goal.width / 2,
-        level.goal.y + level.goal.height / 2,
-        PALETTE.crystalCyan,
-        18
-      );
-      this.audio.playTone(760, 0.14);
-      return;
+      const activeBridges = this.entities.viaducts.filter(
+        (v) => v.mode === ViaductModes.BRIDGE && v.active
+      ).length;
+      if (level.requiredBridges > 0 && activeBridges < level.requiredBridges) {
+        this._triggerInvalidFeedback(
+          `CONNECT ${level.requiredBridges} BRIDGES FIRST (${activeBridges}/${level.requiredBridges})`
+        );
+      } else {
+        this.winch.reset();
+        this.tether.reset();
+        this.player.triggerVictory();
+        this.levelClearSequence.active = true;
+        this.levelClearSequence.timer = 0;
+        this.particles.emitBurst(
+          level.goal.x + level.goal.width / 2,
+          level.goal.y + level.goal.height / 2,
+          PALETTE.crystalCyan,
+          18
+        );
+        this.audio.playTone(760, 0.14);
+        return;
+      }
     }
 
     this.particles.update(dt);
@@ -1043,6 +1070,7 @@ export class Game {
         particles: this.particles,
       });
       this._renderPairingOverlays(ctx);
+      this._renderAnchorIndicators(ctx);
       if (level.guidedTutorial) {
         this._renderGuidedTargetIndicator(ctx, level);
       }
@@ -1050,7 +1078,7 @@ export class Game {
     }
 
     this.backdrop.renderForeground(ctx, width, height, this.camera);
-    this.weather.render(ctx);
+    this.weather.render(ctx, width, height);
     this.backdrop.renderVignette(ctx, width, height);
 
     if (this.transition.phase !== 'idle' && this.transition.alpha > 0) {
@@ -1060,6 +1088,48 @@ export class Game {
       ctx.fillRect(0, 0, width, height);
       ctx.restore();
     }
+  }
+
+  _renderAnchorIndicators(ctx) {
+    if (!this.player || !this.state.is(GameStates.PLAYING)) {
+      return;
+    }
+    const vis = this.weather.visibility ?? 1;
+    const fogDensity = this.weather.fogDensity ?? 0;
+
+    ctx.save();
+    ctx.font = '700 10px Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    for (const anchor of this.entities.anchors) {
+      if (!anchor.label || (anchor.isAvailable && !anchor.isAvailable())) {
+        continue;
+      }
+      const dist = Math.hypot(anchor.x - this.player.x, anchor.y - this.player.y);
+      const farAttenuation = Math.max(0, (dist - 280) / 560) * fogDensity * 1.15;
+      const alpha = Math.max(0.08, Math.min(0.92, vis - farAttenuation));
+      if (alpha <= 0.1) {
+        continue;
+      }
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const labelY = anchor.y - anchor.radius - 14;
+      const w = ctx.measureText(anchor.label).width + 10;
+      ctx.fillStyle = 'rgba(16, 28, 53, 0.8)';
+      ctx.strokeStyle =
+        anchor.type === AnchorTypes.CRYSTAL ? PALETTE.crystalCyan : PALETTE.brassGold;
+      ctx.lineWidth = 1;
+      ctx.fillRect(anchor.x - w / 2, labelY - 7, w, 14);
+      ctx.strokeRect(anchor.x - w / 2, labelY - 7, w, 14);
+
+      ctx.fillStyle =
+        anchor.type === AnchorTypes.CRYSTAL ? PALETTE.crystalCyan : PALETTE.cloudWhite;
+      ctx.fillText(anchor.label, anchor.x, labelY);
+      ctx.restore();
+    }
+    ctx.restore();
   }
 
   _renderGuidedTargetIndicator(ctx, level) {

@@ -19,6 +19,7 @@ export class Anchor {
     radius = 11,
     type = AnchorTypes.FIXED,
     id = null,
+    label = '',
     pairGroup = null,
     dx = 0,
     dy = 0,
@@ -29,6 +30,7 @@ export class Anchor {
     tensionBonus = 1.65,
   } = {}) {
     this.id = id;
+    this.label = label;
     this.baseX = x;
     this.baseY = y;
     this.x = x;

@@ -393,6 +393,34 @@ body {
   color: var(--brass-bright);
 }
 
+.hud-vis-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+}
+
+.hud-vis-track {
+  display: inline-block;
+  width: 38px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(16, 28, 53, 0.9);
+  border: 1px solid rgba(86, 185, 232, 0.45);
+  overflow: hidden;
+}
+
+.hud-vis-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, var(--sky-blue), var(--cloud-white));
+  transition: width 120ms linear;
+}
+
+.hud-vis-fill.is-critical {
+  background: var(--danger-red);
+}
+
 .hud-connections {
   color: var(--brass-gold);
 }

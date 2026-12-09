@@ -19,6 +19,7 @@ export class HUD {
     this.starLabel = null;
     this.telemetryLabel = null;
     this.visibilityLabel = null;
+    this.visibilityFill = null;
     this.connectionsLabel = null;
     this.tensionText = null;
     this.tensionFill = null;
@@ -85,11 +86,20 @@ export class HUD {
     instrumentLine.className = 'hud-line hud-instrument-meta';
     this.telemetryLabel = document.createElement('span');
     this.telemetryLabel.className = 'hud-telemetry';
+    const visWrap = document.createElement('span');
+    visWrap.className = 'hud-vis-wrap';
     this.visibilityLabel = document.createElement('span');
     this.visibilityLabel.className = 'hud-visibility';
+    const visTrack = document.createElement('span');
+    visTrack.className = 'hud-vis-track';
+    this.visibilityFill = document.createElement('span');
+    this.visibilityFill.className = 'hud-vis-fill';
+    visTrack.appendChild(this.visibilityFill);
+    visWrap.append(this.visibilityLabel, visTrack);
+
     this.connectionsLabel = document.createElement('span');
     this.connectionsLabel.className = 'hud-connections';
-    instrumentLine.append(this.telemetryLabel, this.visibilityLabel, this.connectionsLabel);
+    instrumentLine.append(this.telemetryLabel, visWrap, this.connectionsLabel);
 
     center.append(tensionHeader, track, instrumentLine);
 
@@ -156,6 +166,11 @@ export class HUD {
         activeBridges > 0
           ? 'Obj: Cross Laser Viaduct to Destination Dock'
           : 'Obj: Connect Dock Anchors into a Laser Viaduct';
+    } else if (level?.requiredBridges > 0) {
+      this.objectiveLabel.textContent =
+        activeBridges < level.requiredBridges
+          ? `Obj: Connect Bridges (${activeBridges}/${level.requiredBridges}) & Reach Dock`
+          : 'Obj: Cross to Destination Dock before Fog Closes!';
     } else {
       this.objectiveLabel.textContent =
         remaining > 0
@@ -182,8 +197,12 @@ export class HUD {
     this.telemetryLabel.classList.toggle('is-locked', Boolean(theodolite.lockedAnchor));
 
     const visPct = Math.round((weather?.visibility ?? 1) * 100);
-    this.visibilityLabel.textContent = `Fog Vis: ${visPct}%`;
+    this.visibilityLabel.textContent = `Vis: ${visPct}%`;
     this.visibilityLabel.classList.toggle('is-low', visPct < 72);
+    if (this.visibilityFill) {
+      this.visibilityFill.style.width = `${visPct}%`;
+      this.visibilityFill.classList.toggle('is-critical', visPct < 40);
+    }
 
     const bridgeCount = entities.viaducts.filter(
       (v) => v.mode === ViaductModes.BRIDGE && v.active
