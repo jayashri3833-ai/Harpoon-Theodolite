@@ -133,6 +133,19 @@ export class PhysicsEngine {
       winch.recomputeTension(player);
     }
 
+    // Clamp extreme velocities and guard against non-finite integration spikes
+    const maxSpeed = 1050;
+    if (!Number.isFinite(player.vx)) {
+      player.vx = 0;
+    } else if (Math.abs(player.vx) > maxSpeed) {
+      player.vx = Math.sign(player.vx) * maxSpeed;
+    }
+    if (!Number.isFinite(player.vy)) {
+      player.vy = 0;
+    } else if (Math.abs(player.vy) > maxSpeed) {
+      player.vy = Math.sign(player.vy) * maxSpeed;
+    }
+
     const justLanded = !wasGrounded && player.grounded;
     return {
       justLanded,

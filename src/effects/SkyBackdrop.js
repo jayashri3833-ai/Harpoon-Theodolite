@@ -89,6 +89,24 @@ export class SkyBackdrop {
 
     this.lightningTimer = 4.5;
     this.lightningFlash = 0;
+
+    // Cached static gradients rebuilt only when theme or dimensions change
+    this._gradCache = {
+      ctx: null,
+      width: 0,
+      height: 0,
+      skyGrad: null,
+      vignetteGrad: null,
+      hazeGrad: null,
+      auroraGrads: null,
+    };
+  }
+
+  _invalidateGradCache() {
+    this._gradCache.skyGrad = null;
+    this._gradCache.vignetteGrad = null;
+    this._gradCache.hazeGrad = null;
+    this._gradCache.auroraGrads = null;
   }
 
   setTheme(theme) {
@@ -96,6 +114,7 @@ export class SkyBackdrop {
       return;
     }
     this.theme = { ...this.theme, ...theme };
+    this._invalidateGradCache();
   }
 
   update(dt, width = 1280) {
@@ -190,28 +209,50 @@ export class SkyBackdrop {
 
   renderVignette(ctx, width, height) {
     ctx.save();
-    const grad = ctx.createRadialGradient(
-      width * 0.5,
-      height * 0.48,
-      width * 0.3,
-      width * 0.5,
-      height * 0.5,
-      width * 0.74
-    );
-    grad.addColorStop(0, 'rgba(16, 28, 53, 0)');
-    grad.addColorStop(1, 'rgba(8, 14, 28, 0.48)');
-    ctx.fillStyle = grad;
+    if (
+      !this._gradCache.vignetteGrad ||
+      this._gradCache.ctx !== ctx ||
+      this._gradCache.width !== width ||
+      this._gradCache.height !== height
+    ) {
+      const grad = ctx.createRadialGradient(
+        width * 0.5,
+        height * 0.48,
+        width * 0.3,
+        width * 0.5,
+        height * 0.5,
+        width * 0.74
+      );
+      grad.addColorStop(0, 'rgba(16, 28, 53, 0)');
+      grad.addColorStop(1, 'rgba(8, 14, 28, 0.48)');
+      this._gradCache.vignetteGrad = grad;
+      this._gradCache.ctx = ctx;
+      this._gradCache.width = width;
+      this._gradCache.height = height;
+    }
+    ctx.fillStyle = this._gradCache.vignetteGrad;
     ctx.fillRect(0, 0, width, height);
     ctx.restore();
   }
 
   _renderSkyGradient(ctx, width, height) {
-    const sky = ctx.createLinearGradient(0, 0, 0, height);
-    sky.addColorStop(0, this.theme.skyTop);
-    sky.addColorStop(0.45, this.theme.skyMid);
-    sky.addColorStop(0.84, this.theme.skyLow);
-    sky.addColorStop(1, this.theme.skyHorizon);
-    ctx.fillStyle = sky;
+    if (
+      !this._gradCache.skyGrad ||
+      this._gradCache.ctx !== ctx ||
+      this._gradCache.width !== width ||
+      this._gradCache.height !== height
+    ) {
+      const sky = ctx.createLinearGradient(0, 0, 0, height);
+      sky.addColorStop(0, this.theme.skyTop);
+      sky.addColorStop(0.45, this.theme.skyMid);
+      sky.addColorStop(0.84, this.theme.skyLow);
+      sky.addColorStop(1, this.theme.skyHorizon);
+      this._gradCache.skyGrad = sky;
+      this._gradCache.ctx = ctx;
+      this._gradCache.width = width;
+      this._gradCache.height = height;
+    }
+    ctx.fillStyle = this._gradCache.skyGrad;
     ctx.fillRect(0, 0, width, height);
 
     if (this.theme.stars) {
@@ -230,12 +271,24 @@ export class SkyBackdrop {
 
   _renderAurora(ctx, width, height) {
     ctx.save();
+    if (
+      !this._gradCache.auroraGrads ||
+      this._gradCache.ctx !== ctx ||
+      this._gradCache.width !== width
+    ) {
+      this._gradCache.auroraGrads = [0, 1].map((band) => {
+        const grad = ctx.createLinearGradient(0, 40, width, 240);
+        grad.addColorStop(0, 'rgba(98, 232, 255, 0)');
+        grad.addColorStop(
+          0.5,
+          band === 0 ? 'rgba(76, 232, 184, 0.16)' : 'rgba(98, 232, 255, 0.14)'
+        );
+        grad.addColorStop(1, 'rgba(86, 185, 232, 0)');
+        return grad;
+      });
+    }
     for (let band = 0; band < 2; band += 1) {
-      const grad = ctx.createLinearGradient(0, 40, width, 240);
-      grad.addColorStop(0, 'rgba(98, 232, 255, 0)');
-      grad.addColorStop(0.5, band === 0 ? 'rgba(76, 232, 184, 0.16)' : 'rgba(98, 232, 255, 0.14)');
-      grad.addColorStop(1, 'rgba(86, 185, 232, 0)');
-      ctx.fillStyle = grad;
+      ctx.fillStyle = this._gradCache.auroraGrads[band];
 
       ctx.beginPath();
       const baseY = 95 + band * 55;
@@ -546,11 +599,19 @@ export class SkyBackdrop {
 
   _renderAtmosphericHaze(ctx, width, height) {
     ctx.save();
-    const hazeGrad = ctx.createLinearGradient(0, height * 0.45, 0, height);
-    hazeGrad.addColorStop(0, 'rgba(86, 185, 232, 0)');
-    hazeGrad.addColorStop(0.65, this.theme.hazeColor);
-    hazeGrad.addColorStop(1, 'rgba(234, 245, 255, 0.14)');
-    ctx.fillStyle = hazeGrad;
+    if (
+      !this._gradCache.hazeGrad ||
+      this._gradCache.ctx !== ctx ||
+      this._gradCache.width !== width ||
+      this._gradCache.height !== height
+    ) {
+      const hazeGrad = ctx.createLinearGradient(0, height * 0.45, 0, height);
+      hazeGrad.addColorStop(0, 'rgba(86, 185, 232, 0)');
+      hazeGrad.addColorStop(0.65, this.theme.hazeColor);
+      hazeGrad.addColorStop(1, 'rgba(234, 245, 255, 0.14)');
+      this._gradCache.hazeGrad = hazeGrad;
+    }
+    ctx.fillStyle = this._gradCache.hazeGrad;
     ctx.fillRect(0, height * 0.45, width, height * 0.55);
     ctx.restore();
   }

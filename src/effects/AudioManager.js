@@ -197,6 +197,13 @@ export class AudioManager {
     gain.connect(filter);
     osc.start(now);
     osc.stop(now + dur + 0.02);
+    osc.onended = () => {
+      osc.disconnect();
+      gain.disconnect();
+      if (this.musicStepIndex % 2 !== 0) {
+        filter.disconnect();
+      }
+    };
 
     // Warm bass pulse on even steps
     if (this.musicStepIndex % 2 === 0) {
@@ -214,10 +221,15 @@ export class AudioManager {
       bassGain.connect(filter);
       bassOsc.start(now);
       bassOsc.stop(now + bassDur + 0.02);
+      bassOsc.onended = () => {
+        bassOsc.disconnect();
+        bassGain.disconnect();
+        filter.disconnect();
+      };
     }
   }
 
-  playTone(frequency = 440, duration = 0.08, type = 'triangle', peak = 0.14, endFreq = null) {
+  playTone(frequency = 440, duration = 0.08, type = 'triangle', peak = 0.14, endFreq = null, delay = 0) {
     if (!this.settings.soundEnabled || (this.settings.masterVolume ?? 0.7) <= 0) {
       return;
     }
@@ -226,22 +238,26 @@ export class AudioManager {
       return;
     }
 
-    const now = ctx.currentTime;
+    const start = ctx.currentTime + Math.max(0, delay);
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = type;
-    osc.frequency.setValueAtTime(frequency, now);
+    osc.frequency.setValueAtTime(Math.max(20, frequency), start);
     if (endFreq !== null) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + duration);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), start + duration);
     }
 
-    gain.gain.setValueAtTime(peak, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    gain.gain.setValueAtTime(Math.max(0.001, peak), start);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
 
     osc.connect(gain);
     gain.connect(this.sfxGain);
-    osc.start(now);
-    osc.stop(now + duration + 0.01);
+    osc.start(start);
+    osc.stop(start + duration + 0.01);
+    osc.onended = () => {
+      osc.disconnect();
+      gain.disconnect();
+    };
   }
 
   playButtonClick() {
@@ -288,14 +304,28 @@ export class AudioManager {
   playLevelComplete() {
     const chord = [523.25, 659.25, 783.99, 1046.5];
     chord.forEach((freq, idx) => {
-      setTimeout(() => this.playTone(freq, 0.18, 'triangle', 0.14), idx * 70);
+      this.playTone(freq, 0.18, 'triangle', 0.14, null, idx * 0.07);
     });
   }
 
   playGameOver() {
     const notes = [392.0, 293.66, 196.0];
     notes.forEach((freq, idx) => {
-      setTimeout(() => this.playTone(freq, 0.16, 'sawtooth', 0.13), idx * 85);
+      this.playTone(freq, 0.16, 'sawtooth', 0.13, null, idx * 0.085);
     });
+  }
+
+  destroy() {
+    this.musicPlaying = false;
+    if (this.ctx) {
+      const ctx = this.ctx;
+      this.ctx = null;
+      this.masterGain = null;
+      this.musicGain = null;
+      this.sfxGain = null;
+      if (ctx.state !== 'closed') {
+        ctx.close().catch(() => {});
+      }
+    }
   }
 }

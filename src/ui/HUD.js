@@ -30,6 +30,25 @@ export class HUD {
     this.fullscreenBtn = null;
     this.warningsContainer = null;
     this.hintBanner = null;
+    this._cache = {};
+    this._lastWarningsKey = null;
+    this._lastHintText = null;
+  }
+
+  _setText(el, key, value) {
+    if (!el || this._cache[key] === value) {
+      return;
+    }
+    this._cache[key] = value;
+    el.textContent = value;
+  }
+
+  _setWidth(el, key, pctText) {
+    if (!el || this._cache[key] === pctText) {
+      return;
+    }
+    this._cache[key] = pctText;
+    el.style.width = pctText;
   }
 
   mount(root) {
@@ -134,6 +153,9 @@ export class HUD {
     this.hintBanner = document.createElement('div');
     this.hintBanner.className = 'hud-hint is-hidden';
 
+    this._cache = {};
+    this._lastWarningsKey = null;
+    this._lastHintText = null;
     root.append(bar, this.warningsContainer, this.hintBanner);
     this.refresh();
   }
@@ -163,9 +185,9 @@ export class HUD {
     const collected = this.game.collectedCrystals;
     const stars = this.game.saveManager.computeStars(collected, totalCrystals);
 
-    this.levelLabel.textContent = `L${level?.number ?? 1}: ${level?.name ?? ''}`;
-    this.timerLabel.textContent = `${this.game.elapsedTime.toFixed(1)}s / ${level?.timeTarget ?? 60}s`;
-    this.starLabel.textContent = `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)} (${collected}/${totalCrystals})`;
+    this._setText(this.levelLabel, 'level', `L${level?.number ?? 1}: ${level?.name ?? ''}`);
+    this._setText(this.timerLabel, 'timer', `${this.game.elapsedTime.toFixed(1)}s / ${level?.timeTarget ?? 60}s`);
+    this._setText(this.starLabel, 'stars', `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)} (${collected}/${totalCrystals})`);
 
     // Objective & Progress
     const remaining = Math.max(0, totalCrystals - collected);
@@ -173,38 +195,40 @@ export class HUD {
       (v) => v.mode === ViaductModes.BRIDGE && v.active
     ).length;
 
+    let objectiveText = '';
     if (level?.guidedTutorial) {
-      this.objectiveLabel.textContent =
+      objectiveText =
         activeBridges > 0
           ? 'Obj: Cross Laser Viaduct to Destination Dock'
           : 'Obj: Connect Dock Anchors into a Laser Viaduct';
     } else if (level?.requiredBridges > 0) {
-      this.objectiveLabel.textContent =
+      objectiveText =
         activeBridges < level.requiredBridges
           ? `Obj: Connect Bridges (${activeBridges}/${level.requiredBridges}) & Reach Dock`
           : 'Obj: Cross to Destination Dock before Fog Closes!';
     } else if (level?.isFinale) {
       const seq = this.game.completedSequenceOrder;
       const chainDone = this.game.opticalChainSolved ? '✓' : '○';
-      this.objectiveLabel.textContent =
+      objectiveText =
         seq >= 3 && this.game.opticalChainSolved
           ? 'Obj: Ignite the Central Sky-Whale Beacon!'
           : `Obj: Bridges ${seq}/3 • Crystal Chain ${chainDone}`;
     } else if (level?.maxTethers > 0) {
-      this.objectiveLabel.textContent =
+      objectiveText =
         this.game.completedSequenceOrder < 2
           ? `Obj: Link Viaduct Sequence (${this.game.completedSequenceOrder}/2)`
           : 'Obj: Cross Final Viaduct to Destination!';
     } else if (level?.opticalEmitter) {
-      this.objectiveLabel.textContent = this.game.opticalChainSolved
+      objectiveText = this.game.opticalChainSolved
         ? 'Obj: Cross Awakened Crystal Bridges to Exit!'
         : 'Obj: Align Optical Chain (C1 → C2 → C3 → Core)';
     } else {
-      this.objectiveLabel.textContent =
+      objectiveText =
         remaining > 0
           ? `Obj: Reach Beacon (${remaining} crystal${remaining > 1 ? 's' : ''} left)`
           : 'Obj: Reach Triangulation Beacon!';
     }
+    this._setText(this.objectiveLabel, 'objective', objectiveText);
 
     let progressPct = 0;
     if (level && player) {
@@ -214,31 +238,31 @@ export class HUD {
         Math.min(100, Math.round(((player.x - level.spawn.x) / span) * 100))
       );
     }
-    this.progressLabel.textContent = `${progressPct}%`;
-    this.progressFill.style.width = `${progressPct}%`;
+    this._setText(this.progressLabel, 'progressText', `${progressPct}%`);
+    this._setWidth(this.progressFill, 'progressFill', `${progressPct}%`);
 
     // Theodolite Angle, Fog Visibility, Anchor Connections
     const deg = Math.round(theodolite.angleDegrees);
     const dist = Math.round(theodolite.targetDistance);
     const lockTag = theodolite.lockedAnchor ? ' [LOCK]' : '';
-    this.telemetryLabel.textContent = `Aim: ${deg}° (${dist}m)${lockTag}`;
+    this._setText(this.telemetryLabel, 'telemetry', `Aim: ${deg}° (${dist}m)${lockTag}`);
     this.telemetryLabel.classList.toggle('is-locked', Boolean(theodolite.lockedAnchor));
 
     const visPct = Math.round((weather?.visibility ?? 1) * 100);
-    this.visibilityLabel.textContent = `Vis: ${visPct}%`;
+    this._setText(this.visibilityLabel, 'visibility', `Vis: ${visPct}%`);
     this.visibilityLabel.classList.toggle('is-low', visPct < 72);
     if (this.visibilityFill) {
-      this.visibilityFill.style.width = `${visPct}%`;
+      this._setWidth(this.visibilityFill, 'visFill', `${visPct}%`);
       this.visibilityFill.classList.toggle('is-critical', visPct < 40);
     }
 
     if (this.windLabel) {
       if (weather?.windConfig) {
         const gustTag = weather.isGusting ? ' GUST!' : weather.gustIncoming ? ' !' : '';
-        this.windLabel.textContent = `Wind: ${weather.windDirectionLabel} ${weather.windKnots}kt${gustTag}`;
+        this._setText(this.windLabel, 'wind', `Wind: ${weather.windDirectionLabel} ${weather.windKnots}kt${gustTag}`);
         this.windLabel.classList.toggle('is-gust', weather.isGusting || weather.gustIncoming);
       } else {
-        this.windLabel.textContent = 'Wind: Calm';
+        this._setText(this.windLabel, 'wind', 'Wind: Calm');
         this.windLabel.classList.remove('is-gust');
       }
     }
@@ -253,43 +277,46 @@ export class HUD {
       : this.game.selectedPairAnchor
         ? `Pairing: ${this.game.selectedPairAnchor.type}${tetherChargeTag}`
         : `Bridges: ${bridgeCount}${tetherChargeTag}`;
-    this.connectionsLabel.textContent = activeConn;
+    this._setText(this.connectionsLabel, 'connections', activeConn);
 
     // Tension Gauge
     const pct = Math.min(100, Math.round(winch.tensionRatio * 100));
     const curLen = Math.round(winch.currentLength);
     const restLen = Math.round(winch.restLength);
-    this.tensionFill.style.width = `${pct}%`;
+    this._setWidth(this.tensionFill, 'tensionFill', `${pct}%`);
     this.tensionBox.classList.toggle('is-warning', winch.isWarning);
     this.tensionBox.classList.toggle('is-snapped', winch.state === WinchStates.SNAPPED);
 
-    this.tensionText.textContent =
+    this._setText(
+      this.tensionText,
+      'tensionText',
       winch.state === WinchStates.ATTACHED
         ? `TENSION ${pct}% (${curLen}/${restLen}m)`
-        : `TENSION ${pct}%`;
+        : `TENSION ${pct}%`
+    );
 
+    let statusText = 'WINCH READY';
     if (winch.state === WinchStates.SNAPPED) {
-      this.tensionStatus.textContent = 'CABLE SNAPPED!';
+      statusText = 'CABLE SNAPPED!';
     } else if (winch.isWarning) {
-      this.tensionStatus.textContent =
+      statusText =
         winch.tension >= winch.maxTension ? 'OVERLOAD — SNAPPING!' : 'HIGH TENSION!';
     } else if (this.game.tetherFeedbackTimer > 0 && this.game.tetherFeedbackText) {
-      this.tensionStatus.textContent = this.game.tetherFeedbackText;
+      statusText = this.game.tetherFeedbackText;
     } else if (winch.state === WinchStates.LAUNCHING) {
-      this.tensionStatus.textContent = 'LAUNCHING...';
+      statusText = 'LAUNCHING...';
     } else if (winch.state === WinchStates.ATTACHED) {
-      this.tensionStatus.textContent = 'TETHERED';
+      statusText = 'TETHERED';
     } else if (winch.state === WinchStates.RETRACTING) {
-      this.tensionStatus.textContent = 'RETRACTING';
-    } else {
-      this.tensionStatus.textContent = 'WINCH READY';
+      statusText = 'RETRACTING';
     }
+    this._setText(this.tensionStatus, 'tensionStatus', statusText);
 
     // Sound & Fullscreen Buttons
     const soundOn = this.game.saveManager.data.settings.soundEnabled;
-    this.soundBtn.textContent = soundOn ? 'Sound: ON (M)' : 'Sound: OFF (M)';
+    this._setText(this.soundBtn, 'soundBtn', soundOn ? 'Sound: ON (M)' : 'Sound: OFF (M)');
     if (this.fullscreenBtn && !this.fullscreenBtn.hidden) {
-      this.fullscreenBtn.textContent = this.game.isFullscreen() ? 'Exit Full' : 'Fullscreen';
+      this._setText(this.fullscreenBtn, 'fullBtn', this.game.isFullscreen() ? 'Exit Full' : 'Fullscreen');
     }
 
     // Active Warnings & Contextual Instructions
@@ -391,6 +418,11 @@ export class HUD {
       return;
     }
     const warnings = this.evaluateWarnings().slice(0, 3);
+    const key = warnings.map((w) => `${w.kind}:${w.text}`).join('|');
+    if (key === this._lastWarningsKey) {
+      return;
+    }
+    this._lastWarningsKey = key;
     this.warningsContainer.innerHTML = '';
     for (const w of warnings) {
       const pill = document.createElement('span');
@@ -405,8 +437,13 @@ export class HUD {
       return;
     }
     const hint = this.game.activeHint;
-    if (hint && hint.text) {
-      this.hintBanner.textContent = hint.text;
+    const text = hint && hint.text ? hint.text : '';
+    if (text === this._lastHintText) {
+      return;
+    }
+    this._lastHintText = text;
+    if (text) {
+      this.hintBanner.textContent = text;
       this.hintBanner.classList.remove('is-hidden');
     } else {
       this.hintBanner.classList.add('is-hidden');

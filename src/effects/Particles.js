@@ -1,46 +1,63 @@
 import { PALETTE } from './Theme.js';
 
+const MAX_PARTICLES = 180;
+
 /**
- * Lightweight 2D particle emitter for brass sparks, crystal motes, and atmospheric bursts.
+ * Lightweight 2D particle emitter using swap-and-pop removal and object pooling
+ * to minimize per-frame GC allocations.
  */
 export class Particles {
   constructor() {
     this.items = [];
+    this.pool = [];
   }
 
   emitBurst(x, y, color = PALETTE.brassGold, count = 12) {
     for (let i = 0; i < count; i += 1) {
+      if (this.items.length >= MAX_PARTICLES) {
+        const recycled = this.items.shift();
+        this.pool.push(recycled);
+      }
       const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
       const speed = 65 + Math.random() * 145;
       const life = 0.45 + Math.random() * 0.3;
-      this.items.push({
-        x,
-        y,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed,
-        life,
-        maxLife: life,
-        size: 2.5 + Math.random() * 3,
-        color,
-      });
+      const p = this.pool.pop() || {};
+      p.x = x;
+      p.y = y;
+      p.vx = Math.cos(angle) * speed;
+      p.vy = Math.sin(angle) * speed;
+      p.life = life;
+      p.maxLife = life;
+      p.size = 2.5 + Math.random() * 3;
+      p.color = color;
+      this.items.push(p);
     }
   }
 
   update(dt) {
-    for (let i = this.items.length - 1; i >= 0; i -= 1) {
+    let i = this.items.length - 1;
+    while (i >= 0) {
       const p = this.items[i];
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.vy += 90 * dt;
       p.life -= dt;
       if (p.life <= 0) {
-        this.items.splice(i, 1);
+        const lastIdx = this.items.length - 1;
+        this.pool.push(p);
+        if (i !== lastIdx) {
+          this.items[i] = this.items[lastIdx];
+        }
+        this.items.pop();
       }
+      i -= 1;
     }
   }
 
   clear() {
-    this.items.length = 0;
+    while (this.items.length > 0) {
+      this.pool.push(this.items.pop());
+    }
   }
 
   render(ctx) {

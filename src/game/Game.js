@@ -213,6 +213,9 @@ export class Game {
   destroy() {
     this.loop.stop();
     this.input.detach();
+    this.audio.destroy();
+    this.particles.clear();
+    this.entities.clear();
     window.removeEventListener('resize', this._onResize);
     window.removeEventListener('orientationchange', this._onResize);
     window.visualViewport?.removeEventListener('resize', this._onResize);
