@@ -24,10 +24,12 @@ import { HUD } from '../ui/HUD.js';
 import { LevelSelect } from '../ui/LevelSelect.js';
 import { PauseMenu } from '../ui/PauseMenu.js';
 import { VictoryScreen } from '../ui/VictoryScreen.js';
+import { FinalVictoryScreen } from '../ui/FinalVictoryScreen.js';
 import { GameOverScreen } from '../ui/GameOverScreen.js';
 import { Settings } from '../ui/Settings.js';
 import { Tutorial } from '../ui/Tutorial.js';
 import { Credits } from '../ui/Credits.js';
+import { LoadingScreen } from '../ui/LoadingScreen.js';
 
 export const LOGICAL_WIDTH = 1280;
 export const LOGICAL_HEIGHT = 720;
@@ -45,7 +47,14 @@ export class Game {
     this.logicalHeight = LOGICAL_HEIGHT;
     this.dpr = 1;
 
-    this.state = new GameState(GameStates.MENU);
+    this.state = new GameState(GameStates.LOADING);
+    this.loadingProgress = 0;
+    this.loadingStatus = 'Initializing Skybound Engine...';
+    this.loadingTimer = 0;
+    this.loadingDuration = 0.25;
+    this.isLoadingLevel = false;
+    this.lastError = null;
+    this.helpReturnState = null;
     this.saveManager = new SaveManager();
     this.input = new InputManager(canvas, {
       logicalWidth: this.logicalWidth,
@@ -115,11 +124,13 @@ export class Game {
     };
 
     this.ui = {
+      loading: new LoadingScreen(this),
       menu: new MainMenu(this),
       hud: new HUD(this),
       levelSelect: new LevelSelect(this),
       pause: new PauseMenu(this),
       victory: new VictoryScreen(this),
+      finalVictory: new FinalVictoryScreen(this),
       gameOver: new GameOverScreen(this),
       settings: new Settings(this),
       tutorial: new Tutorial(this),
@@ -137,15 +148,58 @@ export class Game {
   }
 
   init() {
-    this.resizeCanvas();
-    this.input.attach();
-    window.addEventListener('resize', this._onResize);
-    window.addEventListener('pointerdown', this._onUnlockAudio);
-    window.addEventListener('keydown', this._onUnlockAudio);
-    document.addEventListener('visibilitychange', this._onVisibilityChange);
-    this.state.onChange(() => this.syncUI());
-    this.loadLevel(1);
-    this.syncUI();
+    try {
+      this.loadingProgress = 0.15;
+      this.loadingStatus = 'Validating Expedition Charts...';
+      this.resizeCanvas();
+      this.input.attach();
+      window.addEventListener('resize', this._onResize);
+      window.addEventListener('pointerdown', this._onUnlockAudio);
+      window.addEventListener('keydown', this._onUnlockAudio);
+      document.addEventListener('visibilitychange', this._onVisibilityChange);
+      this.state.onChange(() => this.syncUI());
+
+      const validation = this.levelManager.validateAllLevels();
+      if (!validation.valid) {
+        console.warn('[Game] Level validation detected warnings:', validation.results);
+      }
+
+      this.loadingProgress = 0.55;
+      this.loadingStatus = 'Preparing First Flight Sector...';
+      this.loadLevel(1);
+      this.loadingProgress = 0.85;
+      this.loadingStatus = 'Calibrating Theodolite Optics...';
+      this.syncUI();
+    } catch (err) {
+      this._handleRuntimeError(err, 'Initialization failed.');
+    }
+  }
+
+  recoverFromError() {
+    this.lastError = null;
+    this.isLoadingLevel = false;
+    this.transition.phase = 'idle';
+    this.transition.alpha = 0;
+    this.transition.onMidpoint = null;
+    try {
+      this.loadLevel(1);
+      this.loadingProgress = 1;
+      this.state.set(GameStates.MENU, { force: true });
+    } catch (err) {
+      this.lastError = err?.message || 'Unable to recover level state.';
+      this.syncUI();
+    }
+  }
+
+  _handleRuntimeError(err, context = 'Unexpected runtime fault') {
+    console.error(`[Game] ${context}:`, err);
+    this.input.reset();
+    this.isLoadingLevel = false;
+    this.transition.phase = 'idle';
+    this.transition.alpha = 0;
+    this.transition.onMidpoint = null;
+    this.lastError = `${context} ${err?.message || ''}`.trim();
+    this.state.set(GameStates.LOADING, { force: true });
   }
 
   start() {
@@ -190,13 +244,17 @@ export class Game {
   }
 
   transitionTo(onMidpoint) {
+    if (typeof onMidpoint !== 'function') {
+      return false;
+    }
     if (this.transition.phase !== 'idle') {
-      return;
+      return false;
     }
     this.transition.phase = 'out';
     this.transition.alpha = 0;
     this.transition.onMidpoint = onMidpoint;
     this.input.reset();
+    return true;
   }
 
   loadLevel(levelNumber) {
@@ -293,11 +351,37 @@ export class Game {
   }
 
   startLevel(levelNumber = 1) {
-    this.transitionTo(() => {
-      this.loadLevel(levelNumber);
-      this.state.set(GameStates.PLAYING);
-      this.audio.playButtonClick();
+    const parsed = Number(levelNumber);
+    if (!Number.isFinite(parsed)) {
+      console.warn(`[Game] Ignored invalid level number:`, levelNumber);
+      return false;
+    }
+    if (this.isLoadingLevel || this.transition.phase !== 'idle') {
+      return false;
+    }
+    const safeLevel = Math.max(
+      1,
+      Math.min(Math.trunc(parsed), this.levelManager.levels.length)
+    );
+    this.isLoadingLevel = true;
+    const started = this.transitionTo(() => {
+      try {
+        this.loadLevel(safeLevel);
+        const transitioned = this.state.set(GameStates.PLAYING);
+        if (!transitioned && this.state.is(GameStates.PLAYING)) {
+          this.ui.hud.refresh();
+        }
+        this.audio.playButtonClick();
+      } catch (err) {
+        this._handleRuntimeError(err, `Failed to load Level ${safeLevel}.`);
+      } finally {
+        this.isLoadingLevel = false;
+      }
     });
+    if (!started) {
+      this.isLoadingLevel = false;
+    }
+    return started;
   }
 
   restartLevel() {
@@ -383,20 +467,28 @@ export class Game {
   openHelp() {
     if (this.state.is(GameStates.PLAYING) || this.state.is(GameStates.PAUSED)) {
       this.returnToPlayingFromHelp = true;
+      this.helpReturnState = this.state.current;
       this.input.reset();
       this.state.set(GameStates.TUTORIAL);
     } else {
       this.returnToPlayingFromHelp = false;
+      this.helpReturnState = GameStates.MENU;
       this.state.set(GameStates.TUTORIAL);
     }
   }
 
   closeHelp() {
     if (this.returnToPlayingFromHelp) {
+      const target =
+        this.helpReturnState === GameStates.PAUSED
+          ? GameStates.PAUSED
+          : GameStates.PLAYING;
       this.returnToPlayingFromHelp = false;
+      this.helpReturnState = null;
       this.loop.resetClock();
-      this.state.set(GameStates.PLAYING);
+      this.state.set(target);
     } else {
+      this.helpReturnState = null;
       this.state.set(GameStates.MENU);
     }
   }
@@ -420,6 +512,7 @@ export class Game {
   _syncMusicTrack() {
     const state = this.state.current;
     if (
+      state === GameStates.LOADING ||
       state === GameStates.MENU ||
       state === GameStates.LEVEL_SELECT ||
       state === GameStates.SETTINGS ||
@@ -439,6 +532,9 @@ export class Game {
     this.uiRoot.innerHTML = '';
 
     switch (this.state.current) {
+      case GameStates.LOADING:
+        this.ui.loading.mount(this.uiRoot);
+        break;
       case GameStates.MENU:
         this.ui.menu.mount(this.uiRoot);
         break;
@@ -455,6 +551,9 @@ export class Game {
       case GameStates.VICTORY:
         this.ui.victory.mount(this.uiRoot);
         break;
+      case GameStates.FINAL_VICTORY:
+        this.ui.finalVictory.mount(this.uiRoot);
+        break;
       case GameStates.GAME_OVER:
         this.ui.gameOver.mount(this.uiRoot);
         break;
@@ -468,45 +567,70 @@ export class Game {
         this.ui.credits.mount(this.uiRoot);
         break;
       default:
+        this.ui.menu.mount(this.uiRoot);
         break;
     }
   }
 
   update(dt) {
-    this._updateTransition(dt);
-    this.audio.update(dt);
-
-    if (this.transition.phase === 'idle' && (this.input.wasPressed('Escape') || this.input.wasPressed('KeyP'))) {
-      if (this.state.is(GameStates.PLAYING) || this.state.is(GameStates.PAUSED)) {
-        this.togglePause();
-      } else if (this.state.is(GameStates.TUTORIAL) && this.returnToPlayingFromHelp) {
-        this.closeHelp();
-      }
+    if (!Number.isFinite(dt) || dt < 0) {
+      return;
     }
-
-    if (this.transition.phase === 'idle' && this.state.is(GameStates.PLAYING)) {
-      if (this.input.wasPressed('KeyM')) {
-        this.toggleSound();
-      } else if (this.input.wasPressed('KeyH')) {
-        this.openHelp();
+    try {
+      if (this.state.is(GameStates.LOADING)) {
+        if (!this.lastError) {
+          this.loadingTimer += dt;
+          const progress = Math.min(1, 0.85 + (this.loadingTimer / this.loadingDuration) * 0.15);
+          this.loadingProgress = progress;
+          this.ui.loading.refresh();
+          if (this.loadingTimer >= this.loadingDuration) {
+            this.loadingProgress = 1;
+            this.state.set(GameStates.MENU);
+          }
+        }
+        this.backdrop.update(dt, this.logicalWidth);
+        this.weather.update(dt, this.logicalWidth, this.logicalHeight);
+        this.input.endFrame();
+        return;
       }
-    }
 
-    if (this.state.is(GameStates.PLAYING) && this.transition.phase === 'idle') {
-      this._updateGameplay(dt);
-    } else if (!this.state.is(GameStates.PAUSED)) {
-      this.menuPanTime += dt;
-      const level = this.levelManager.currentLevel;
-      if (level) {
-        const maxPan = Math.max(0, level.worldWidth - this.logicalWidth);
-        this.camera.x = ((Math.sin(this.menuPanTime * 0.14 - Math.PI / 2) + 1) * 0.5) * maxPan;
-        this.camera.y = Math.max(0, level.worldHeight - this.logicalHeight);
+      this._updateTransition(dt);
+      this.audio.update(dt);
+
+      if (this.transition.phase === 'idle' && (this.input.wasPressed('Escape') || this.input.wasPressed('KeyP'))) {
+        if (this.state.is(GameStates.PLAYING) || this.state.is(GameStates.PAUSED)) {
+          this.togglePause();
+        } else if (this.state.is(GameStates.TUTORIAL) && this.returnToPlayingFromHelp) {
+          this.closeHelp();
+        }
       }
-      this.backdrop.update(dt, this.logicalWidth);
-      this.weather.update(dt, this.logicalWidth, this.logicalHeight);
-    }
 
-    this.input.endFrame();
+      if (this.transition.phase === 'idle' && this.state.is(GameStates.PLAYING)) {
+        if (this.input.wasPressed('KeyM')) {
+          this.toggleSound();
+        } else if (this.input.wasPressed('KeyH')) {
+          this.openHelp();
+        }
+      }
+
+      if (this.state.is(GameStates.PLAYING) && this.transition.phase === 'idle') {
+        this._updateGameplay(dt);
+      } else if (!this.state.is(GameStates.PAUSED)) {
+        this.menuPanTime += dt;
+        const level = this.levelManager.currentLevel;
+        if (level) {
+          const maxPan = Math.max(0, level.worldWidth - this.logicalWidth);
+          this.camera.x = ((Math.sin(this.menuPanTime * 0.14 - Math.PI / 2) + 1) * 0.5) * maxPan;
+          this.camera.y = Math.max(0, level.worldHeight - this.logicalHeight);
+        }
+        this.backdrop.update(dt, this.logicalWidth);
+        this.weather.update(dt, this.logicalWidth, this.logicalHeight);
+      }
+
+      this.input.endFrame();
+    } catch (err) {
+      this._handleRuntimeError(err, 'Runtime update error.');
+    }
   }
 
   _updateTransition(dt) {
@@ -521,7 +645,12 @@ export class Game {
         const callback = this.transition.onMidpoint;
         this.transition.onMidpoint = null;
         if (callback) {
-          callback();
+          try {
+            callback();
+          } catch (err) {
+            this._handleRuntimeError(err, 'Scene transition error.');
+            return;
+          }
         }
         this.transition.phase = 'in';
       }
@@ -1117,7 +1246,7 @@ export class Game {
       });
       this.lastEarnedStars = result.stars;
       this.lastClearResult = result;
-      this.state.set(GameStates.VICTORY);
+      this.state.set(level.isFinale ? GameStates.FINAL_VICTORY : GameStates.VICTORY);
     }
   }
 
@@ -1282,56 +1411,60 @@ export class Game {
   }
 
   render() {
-    const ctx = this.ctx;
-    const width = this.logicalWidth;
-    const height = this.logicalHeight;
-    const level = this.levelManager.currentLevel;
+    try {
+      const ctx = this.ctx;
+      const width = this.logicalWidth;
+      const height = this.logicalHeight;
+      const level = this.levelManager.currentLevel;
 
-    const scaleX = this.canvas.width / width;
-    const scaleY = this.canvas.height / height;
-    ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
-    ctx.clearRect(0, 0, width, height);
+      const scaleX = this.canvas.width / width;
+      const scaleY = this.canvas.height / height;
+      ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+      ctx.clearRect(0, 0, width, height);
 
-    this.backdrop.render(
-      ctx,
-      width,
-      height,
-      this.camera,
-      this.saveManager.data.settings.showSurveyGrid
-    );
+      this.backdrop.render(
+        ctx,
+        width,
+        height,
+        this.camera,
+        this.saveManager.data.settings.showSurveyGrid
+      );
 
-    if (level) {
-      ctx.save();
-      this.camera.applyTransform(ctx);
-      this._renderGoalBeacon(ctx, level.goal);
-      this._renderOpticalChain(ctx, level);
-      this.entities.renderWorld(ctx, {
-        tether: this.tether,
-        theodolite: this.theodolite,
-        winch: this.winch,
-        particles: this.particles,
-      });
-      this._renderPairingOverlays(ctx);
-      this._renderAnchorIndicators(ctx);
-      if (this.levelClearSequence.active && level.isFinale) {
-        this._renderFinaleVictoryEffects(ctx, level);
+      if (level) {
+        ctx.save();
+        this.camera.applyTransform(ctx);
+        this._renderGoalBeacon(ctx, level.goal);
+        this._renderOpticalChain(ctx, level);
+        this.entities.renderWorld(ctx, {
+          tether: this.tether,
+          theodolite: this.theodolite,
+          winch: this.winch,
+          particles: this.particles,
+        });
+        this._renderPairingOverlays(ctx);
+        this._renderAnchorIndicators(ctx);
+        if (this.levelClearSequence.active && level.isFinale) {
+          this._renderFinaleVictoryEffects(ctx, level);
+        }
+        if (level.guidedTutorial) {
+          this._renderGuidedTargetIndicator(ctx, level);
+        }
+        ctx.restore();
       }
-      if (level.guidedTutorial) {
-        this._renderGuidedTargetIndicator(ctx, level);
+
+      this.backdrop.renderForeground(ctx, width, height, this.camera);
+      this.weather.render(ctx, width, height);
+      this.backdrop.renderVignette(ctx, width, height);
+
+      if (this.transition.phase !== 'idle' && this.transition.alpha > 0) {
+        ctx.save();
+        ctx.globalAlpha = this.transition.alpha;
+        ctx.fillStyle = PALETTE.deepNavy;
+        ctx.fillRect(0, 0, width, height);
+        ctx.restore();
       }
-      ctx.restore();
-    }
-
-    this.backdrop.renderForeground(ctx, width, height, this.camera);
-    this.weather.render(ctx, width, height);
-    this.backdrop.renderVignette(ctx, width, height);
-
-    if (this.transition.phase !== 'idle' && this.transition.alpha > 0) {
-      ctx.save();
-      ctx.globalAlpha = this.transition.alpha;
-      ctx.fillStyle = PALETTE.deepNavy;
-      ctx.fillRect(0, 0, width, height);
-      ctx.restore();
+    } catch (err) {
+      this._handleRuntimeError(err, 'Render loop error.');
     }
   }
 

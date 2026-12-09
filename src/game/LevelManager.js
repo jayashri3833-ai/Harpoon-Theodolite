@@ -51,13 +51,101 @@ export class LevelManager {
     }));
   }
 
+  validateLevel(def, expectedIndex = null) {
+    const issues = [];
+    if (!def || typeof def !== 'object') {
+      issues.push('Level definition is missing or not an object.');
+      return { valid: false, issues };
+    }
+    if (!Number.isFinite(def.worldWidth) || def.worldWidth <= 0) {
+      issues.push('Invalid or missing worldWidth.');
+    }
+    if (!Number.isFinite(def.worldHeight) || def.worldHeight <= 0) {
+      issues.push('Invalid or missing worldHeight.');
+    }
+    if (!def.spawn || !Number.isFinite(def.spawn.x) || !Number.isFinite(def.spawn.y)) {
+      issues.push('Invalid or missing spawn point.');
+    }
+    const goal = def.destination || def.goal;
+    if (!goal || !Number.isFinite(goal.x) || !Number.isFinite(goal.y)) {
+      issues.push('Invalid or missing destination/goal area.');
+    }
+    if (!Array.isArray(def.platforms) || def.platforms.length === 0) {
+      issues.push('Level has no platforms defined.');
+    }
+    if (!Array.isArray(def.anchors)) {
+      issues.push('Level anchors must be an array.');
+    }
+    if (expectedIndex !== null && def.id && !String(def.id).includes(String(expectedIndex + 1))) {
+      issues.push(`Unexpected id "${def.id}" at slot ${expectedIndex + 1}.`);
+    }
+    return { valid: issues.length === 0, issues };
+  }
+
+  validateAllLevels() {
+    const results = this.levels.map((lvl, idx) => ({
+      number: idx + 1,
+      ...this.validateLevel(lvl, idx),
+    }));
+    return {
+      valid: results.every((r) => r.valid),
+      results,
+    };
+  }
+
   loadLevel(levelNumber) {
-    const index = Math.max(0, Math.min(levelNumber - 1, this.levels.length - 1));
+    const parsed = Number(levelNumber);
+    const total = this.levels.length;
+    if (total === 0) {
+      throw new Error('No level definitions are registered in LevelManager.');
+    }
+    const normalized = Number.isFinite(parsed) ? Math.trunc(parsed) : 1;
+    if (!Number.isFinite(parsed) || parsed < 1 || parsed > total) {
+      console.warn(
+        `[LevelManager] Normalized out-of-range level input "${levelNumber}" -> ${Math.max(1, Math.min(normalized, total))}`
+      );
+    }
+    const index = Math.max(0, Math.min(normalized - 1, total - 1));
     this.currentIndex = index;
-    const def = this.levels[index];
+    const def = this.levels[index] || {};
+    const validation = this.validateLevel(def, index);
+    if (!validation.valid) {
+      console.warn(`[LevelManager] Level ${index + 1} validation warnings:`, validation.issues);
+    }
+
+    const safeWorldWidth = Number.isFinite(def.worldWidth) && def.worldWidth > 0 ? def.worldWidth : 1280;
+    const safeWorldHeight = Number.isFinite(def.worldHeight) && def.worldHeight > 0 ? def.worldHeight : 720;
+    const safeSpawn =
+      def.spawn && Number.isFinite(def.spawn.x) && Number.isFinite(def.spawn.y)
+        ? { ...def.spawn }
+        : { x: 140, y: 420 };
+    const rawGoal = def.destination || def.goal;
+    const safeGoal =
+      rawGoal && Number.isFinite(rawGoal.x) && Number.isFinite(rawGoal.y)
+        ? { width: 72, height: 84, ...rawGoal }
+        : { x: safeWorldWidth - 160, y: 380, width: 72, height: 84 };
+
+    const rawPlatforms = Array.isArray(def.platforms) && def.platforms.length > 0
+      ? def.platforms.filter((p) => p && typeof p === 'object')
+      : [{ x: 60, y: 480, width: 260, height: 42 }];
+    const rawAnchors = Array.isArray(def.anchors)
+      ? def.anchors.filter((a) => a && typeof a === 'object')
+      : [];
+    const rawCrystals = Array.isArray(def.crystals)
+      ? def.crystals.filter((c) => c && typeof c === 'object')
+      : [];
+    const rawReflective = Array.isArray(def.reflectiveCrystals)
+      ? def.reflectiveCrystals.filter((rc) => rc && typeof rc === 'object')
+      : [];
+    const rawHazards = Array.isArray(def.hazards)
+      ? def.hazards.filter((h) => h && typeof h === 'object')
+      : [];
+    const rawViaducts = Array.isArray(def.viaducts)
+      ? def.viaducts.filter((v) => v && typeof v === 'object')
+      : [];
 
     const background = def.background || def.theme || null;
-    const destination = { ...(def.destination || def.goal) };
+    const destination = safeGoal;
     const tetherConfig = { ...DEFAULT_TETHER_CONFIG, ...(def.tetherConfig || {}) };
     const weatherConfig =
       typeof def.weather === 'string'
@@ -85,11 +173,15 @@ export class LevelManager {
       isFinale: Boolean(def.objective?.isFinale ?? def.isFinale),
     };
 
-    const anchors = def.anchors.map((a, idx) => new Anchor({ id: a.id || `a-${idx + 1}`, ...a }));
+    const anchors = rawAnchors.map((a, idx) => new Anchor({ id: a.id || `a-${idx + 1}`, ...a }));
     const anchorById = new Map(anchors.map((a) => [a.id, a]));
-    const hazardViaducts = (def.viaducts || []).map((v) => new LaserViaduct(v));
-    const bridgeViaducts = (def.bridges || [])
-      .map(([idA, idB]) => {
+    const hazardViaducts = rawViaducts.map((v) => new LaserViaduct(v));
+    const bridgeViaducts = (Array.isArray(def.bridges) ? def.bridges : [])
+      .map((pair) => {
+        if (!Array.isArray(pair) || pair.length < 2) {
+          return null;
+        }
+        const [idA, idB] = pair;
         const anchorA = anchorById.get(idA);
         const anchorB = anchorById.get(idB);
         if (!anchorA || !anchorB) {
@@ -103,13 +195,13 @@ export class LevelManager {
 
     this.currentLevel = {
       number: index + 1,
-      id: def.id,
-      name: def.name,
-      subtitle: def.subtitle,
+      id: def.id || `level-${index + 1}`,
+      name: def.name || `Sector ${index + 1}`,
+      subtitle: def.subtitle || 'Skybound Survey',
       difficulty: def.difficulty || 'Normal',
-      description: def.description || def.subtitle,
-      worldWidth: def.worldWidth,
-      worldHeight: def.worldHeight,
+      description: def.description || def.subtitle || '',
+      worldWidth: safeWorldWidth,
+      worldHeight: safeWorldHeight,
 
       // Canonical Phase 19 configuration fields
       background,
@@ -137,19 +229,19 @@ export class LevelManager {
       isFinale: objective.isFinale,
 
       opticalEmitter: def.opticalEmitter ? { ...def.opticalEmitter, active: false } : null,
-      spawn: { ...def.spawn },
-      platforms: def.platforms.map((p) => new Platform(p)),
+      spawn: safeSpawn,
+      platforms: rawPlatforms.map((p) => new Platform(p)),
       anchors,
-      crystals: def.crystals.map((c) => new Crystal(c)),
-      reflectiveCrystals: (def.reflectiveCrystals || []).map((rc) => new ReflectiveCrystal(rc)),
+      crystals: rawCrystals.map((c) => new Crystal(c)),
+      reflectiveCrystals: rawReflective.map((rc) => new ReflectiveCrystal(rc)),
       viaducts: [...hazardViaducts, ...bridgeViaducts],
-      hazards: (def.hazards || []).map((h) => new Hazards(h)),
+      hazards: rawHazards.map((h) => new Hazards(h)),
     };
 
     return this.currentLevel;
   }
 
   hasNextLevel() {
-    return this.currentIndex + 1 < this.levels.length;
+    return this.currentIndex >= 0 && this.currentIndex + 1 < this.levels.length;
   }
 }

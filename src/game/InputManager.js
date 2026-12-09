@@ -53,11 +53,11 @@ export class InputManager {
   }
 
   isDown(code) {
-    return this.keysDown.has(code);
+    return typeof code === 'string' && this.keysDown.has(code);
   }
 
   wasPressed(code) {
-    return this.keysJustPressed.has(code);
+    return typeof code === 'string' && this.keysJustPressed.has(code);
   }
 
   reset() {
@@ -79,16 +79,27 @@ export class InputManager {
   }
 
   _updatePointerCoords(event) {
-    const rect = this.canvas.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) {
+    if (!event || !Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) {
       return;
     }
-    this.pointer.x = ((event.clientX - rect.left) / rect.width) * this.logicalWidth;
-    this.pointer.y = ((event.clientY - rect.top) / rect.height) * this.logicalHeight;
+    const rect = this.canvas?.getBoundingClientRect?.();
+    if (!rect || rect.width <= 0 || rect.height <= 0) {
+      return;
+    }
+    const nextX = ((event.clientX - rect.left) / rect.width) * this.logicalWidth;
+    const nextY = ((event.clientY - rect.top) / rect.height) * this.logicalHeight;
+    if (!Number.isFinite(nextX) || !Number.isFinite(nextY)) {
+      return;
+    }
+    this.pointer.x = Math.max(0, Math.min(this.logicalWidth, nextX));
+    this.pointer.y = Math.max(0, Math.min(this.logicalHeight, nextY));
     this.pointer.moved = true;
   }
 
   _onKeyDown(event) {
+    if (!event || typeof event.code !== 'string' || !event.code) {
+      return;
+    }
     if (!this.keysDown.has(event.code)) {
       this.keysJustPressed.add(event.code);
     }
@@ -96,6 +107,9 @@ export class InputManager {
   }
 
   _onKeyUp(event) {
+    if (!event || typeof event.code !== 'string' || !event.code) {
+      return;
+    }
     this.keysDown.delete(event.code);
   }
 
@@ -104,6 +118,9 @@ export class InputManager {
   }
 
   _onPointerDown(event) {
+    if (!event) {
+      return;
+    }
     this._updatePointerCoords(event);
     if (event.button === 2) {
       this.pointer.rightJustPressed = true;
@@ -116,6 +133,9 @@ export class InputManager {
   }
 
   _onPointerUp(event) {
+    if (!event) {
+      return;
+    }
     this._updatePointerCoords(event);
     if (event.button === 0) {
       this.pointer.down = false;
@@ -124,7 +144,7 @@ export class InputManager {
   }
 
   _onContextMenu(event) {
-    event.preventDefault();
+    event?.preventDefault?.();
   }
 
   _onBlur() {
