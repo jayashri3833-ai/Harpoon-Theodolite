@@ -150,10 +150,17 @@ export class LaserViaduct {
     ctx.translate(seg.x1, seg.y1);
     ctx.rotate(angle);
 
-    // Soft outer glowing blue bridge aura
-    ctx.globalAlpha = 0.28 + Math.sin(this.animTime * 4) * 0.06;
+    // Multi-layer laser bloom halo around bridge
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.16 + Math.sin(this.animTime * 4) * 0.05;
+    ctx.fillStyle = PALETTE.skyBlue;
+    ctx.fillRect(-4, -this.thickness * 1.65, len + 8, this.thickness * 3.3);
+
+    ctx.globalAlpha = 0.26 + Math.sin(this.animTime * 4) * 0.06;
     ctx.fillStyle = PALETTE.crystalCyan;
     ctx.fillRect(0, -this.thickness, len, this.thickness * 2);
+    ctx.restore();
 
     // Core solid optical bridge ribbon
     ctx.globalAlpha = 0.92;
@@ -190,7 +197,14 @@ export class LaserViaduct {
     ctx.save();
 
     if (this.active) {
-      drawGlow(ctx, cx, y + height / 2, Math.max(width, height) * 0.55, PALETTE.dangerRed, 0.25);
+      drawGlow(ctx, cx, y + height / 2, Math.max(width, height) * 0.65, PALETTE.dangerRed, 0.3);
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = PALETTE.dangerRed;
+      ctx.globalAlpha = 0.22 + Math.sin(t * 1.4) * 0.06;
+      ctx.fillRect(x - 6, y, width + 12, height);
+      ctx.restore();
 
       const beamGrad = ctx.createLinearGradient(x, y, x + width, y);
       beamGrad.addColorStop(0, 'rgba(86, 185, 232, 0.35)');

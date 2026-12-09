@@ -15,6 +15,8 @@ const DEFAULT_SAVE = {
   settings: {
     soundEnabled: true,
     masterVolume: 0.7,
+    musicVolume: 0.55,
+    sfxVolume: 0.75,
     screenShake: true,
     showSurveyGrid: true,
   },
@@ -132,6 +134,14 @@ export class SaveManager {
       const vol = Number(s.masterVolume);
       if (Number.isFinite(vol)) {
         clean.settings.masterVolume = Math.max(0, Math.min(1, vol));
+      }
+      const mVol = Number(s.musicVolume);
+      if (Number.isFinite(mVol)) {
+        clean.settings.musicVolume = Math.max(0, Math.min(1, mVol));
+      }
+      const sVol = Number(s.sfxVolume);
+      if (Number.isFinite(sVol)) {
+        clean.settings.sfxVolume = Math.max(0, Math.min(1, sVol));
       }
       if (typeof s.screenShake === 'boolean') {
         clean.settings.screenShake = s.screenShake;

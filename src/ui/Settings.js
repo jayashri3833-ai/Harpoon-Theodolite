@@ -31,15 +31,24 @@ export class Settings {
 
     list.append(
       this._sectionHeading('Sound'),
-      this._toggleRow('Sound Effects', settings.soundEnabled, (checked) => {
-        this.game.saveManager.updateSettings({ soundEnabled: checked });
+      this._toggleRow('Mute All Audio', !settings.soundEnabled, (muted) => {
+        this.game.saveManager.updateSettings({ soundEnabled: !muted });
         this.game.audio.updateSettings(this.game.saveManager.data.settings);
-        if (checked) {
+        if (!muted) {
+          this.game.audio.unlockAndStartMusic();
           this.game.playMenuClick();
         }
       }),
       this._sliderRow('Master Volume', settings.masterVolume ?? 0.7, (value) => {
         this.game.saveManager.updateSettings({ masterVolume: value });
+        this.game.audio.updateSettings(this.game.saveManager.data.settings);
+      }),
+      this._sliderRow('Music Volume', settings.musicVolume ?? 0.55, (value) => {
+        this.game.saveManager.updateSettings({ musicVolume: value });
+        this.game.audio.updateSettings(this.game.saveManager.data.settings);
+      }),
+      this._sliderRow('Sound Effects Volume', settings.sfxVolume ?? 0.75, (value) => {
+        this.game.saveManager.updateSettings({ sfxVolume: value });
         this.game.audio.updateSettings(this.game.saveManager.data.settings);
       }),
       this._sectionHeading('Display'),

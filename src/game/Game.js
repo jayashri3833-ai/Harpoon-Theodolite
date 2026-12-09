@@ -16,7 +16,7 @@ import { Winch, WinchStates } from '../entities/Winch.js';
 import { Tether } from '../entities/Tether.js';
 import { Particles } from '../effects/Particles.js';
 import { Weather } from '../effects/Weather.js';
-import { AudioManager } from '../effects/AudioManager.js';
+import { AudioManager, MusicTracks } from '../effects/AudioManager.js';
 import { SkyBackdrop } from '../effects/SkyBackdrop.js';
 import { PALETTE, drawGear, drawGlow } from '../effects/Theme.js';
 import { MainMenu } from '../ui/MainMenu.js';
@@ -85,6 +85,7 @@ export class Game {
     this.aimControlMode = 'pointer';
     this._wasFireDown = false;
     this.tensionBeepTimer = 0;
+    this.platformSoundCooldown = 0;
     this.tetherFeedbackTimer = 0;
     this.tetherFeedbackText = '';
     this.selectedPairAnchor = null;
@@ -132,12 +133,15 @@ export class Game {
 
     this._onResize = this.resizeCanvas.bind(this);
     this._onVisibilityChange = this._handleVisibilityChange.bind(this);
+    this._onUnlockAudio = () => this.audio.unlockAndStartMusic();
   }
 
   init() {
     this.resizeCanvas();
     this.input.attach();
     window.addEventListener('resize', this._onResize);
+    window.addEventListener('pointerdown', this._onUnlockAudio);
+    window.addEventListener('keydown', this._onUnlockAudio);
     document.addEventListener('visibilitychange', this._onVisibilityChange);
     this.state.onChange(() => this.syncUI());
     this.loadLevel(1);
@@ -152,6 +156,8 @@ export class Game {
     this.loop.stop();
     this.input.detach();
     window.removeEventListener('resize', this._onResize);
+    window.removeEventListener('pointerdown', this._onUnlockAudio);
+    window.removeEventListener('keydown', this._onUnlockAudio);
     document.removeEventListener('visibilitychange', this._onVisibilityChange);
   }
 
@@ -232,6 +238,7 @@ export class Game {
     this.aimControlMode = 'pointer';
     this._wasFireDown = false;
     this.tensionBeepTimer = 0;
+    this.platformSoundCooldown = 0;
     this.tetherFeedbackTimer = 0;
     this.tetherFeedbackText = '';
     this.selectedPairAnchor = null;
@@ -282,13 +289,14 @@ export class Game {
     this.levelClearSequence.timer = 0;
     this.levelClearSequence.duration = level.isFinale ? 1.75 : 0.55;
     this.finaleBurstStep = 0;
+    this._syncMusicTrack();
   }
 
   startLevel(levelNumber = 1) {
     this.transitionTo(() => {
       this.loadLevel(levelNumber);
       this.state.set(GameStates.PLAYING);
-      this.audio.playTone(520, 0.08);
+      this.audio.playButtonClick();
     });
   }
 
@@ -329,7 +337,7 @@ export class Game {
       this.fogInsufficientTimer = 0;
       this.camera.follow(this.player, 1);
       this.state.set(GameStates.PLAYING);
-      this.audio.playTone(480, 0.08);
+      this.audio.playButtonClick();
     });
   }
 
@@ -402,14 +410,32 @@ export class Game {
   }
 
   playMenuClick() {
-    this.audio.playTone(580, 0.05, 'triangle');
+    this.audio.playButtonClick();
   }
 
   playMenuHover() {
     this.audio.playTone(420, 0.025, 'sine');
   }
 
+  _syncMusicTrack() {
+    const state = this.state.current;
+    if (
+      state === GameStates.MENU ||
+      state === GameStates.LEVEL_SELECT ||
+      state === GameStates.SETTINGS ||
+      state === GameStates.CREDITS ||
+      (state === GameStates.TUTORIAL && !this.returnToPlayingFromHelp)
+    ) {
+      this.audio.setMusicTrack(MusicTracks.MENU);
+      return;
+    }
+    const levelNum = this.levelManager.currentLevel?.number || 1;
+    const trackKey = `LEVEL${levelNum}`;
+    this.audio.setMusicTrack(MusicTracks[trackKey] || MusicTracks.LEVEL1);
+  }
+
   syncUI() {
+    this._syncMusicTrack();
     this.uiRoot.innerHTML = '';
 
     switch (this.state.current) {
@@ -448,6 +474,7 @@ export class Game {
 
   update(dt) {
     this._updateTransition(dt);
+    this.audio.update(dt);
 
     if (this.transition.phase === 'idle' && (this.input.wasPressed('Escape') || this.input.wasPressed('KeyP'))) {
       if (this.state.is(GameStates.PLAYING) || this.state.is(GameStates.PAUSED)) {
@@ -612,7 +639,7 @@ export class Game {
           this.theodolite.lockedAnchor,
           windVec
         );
-        this.audio.playTone(520, 0.05, 'triangle');
+        this.audio.playTetherLaunch();
       }
     } else if (fireReleased) {
       this.winch.release();
@@ -677,8 +704,7 @@ export class Game {
         PALETTE.crystalCyan,
         12
       );
-      this.audio.playTone(740, 0.06, 'triangle');
-      this.audio.playTone(1040, 0.05, 'sine');
+      this.audio.playTetherAttach();
       this.tetherFeedbackText = 'ANCHOR CONNECTED';
       this.tetherFeedbackTimer = 0.9;
 
@@ -716,7 +742,7 @@ export class Game {
       if (this.saveManager.data.settings.screenShake) {
         this.camera.shake(5, 0.18);
       }
-      this.audio.playTone(165, 0.14, 'sawtooth');
+      this.audio.playCableSnap();
       this.tetherFeedbackText = 'CABLE SNAPPED!';
       this.tetherFeedbackTimer = 1.1;
     }
@@ -740,7 +766,7 @@ export class Game {
       touchedAnchor.triggerContactPulse();
       if (touchedAnchor.type === AnchorTypes.CRYSTAL) {
         this.particles.emitBurst(touchedAnchor.x, touchedAnchor.y, PALETTE.crystalCyan, 8);
-        this.audio.playTone(920, 0.05, 'sine');
+        this.audio.playCrystalReflection(0.85);
       }
     }
 
@@ -773,7 +799,7 @@ export class Game {
       this.tensionBeepTimer -= dt;
       if (this.tensionBeepTimer <= 0) {
         this.tensionBeepTimer = 0.24;
-        this.audio.playTone(860, 0.04, 'square');
+        this.audio.playTensionWarning(this.winch.tensionRatio ?? 0.85);
         const midX = (this.player.x + this.winch.attachedAnchor.x) * 0.5;
         const midY = (this.player.y + this.winch.attachedAnchor.y) * 0.5;
         this.particles.emitBurst(midX, midY, PALETTE.dangerRed, 4);
@@ -794,7 +820,17 @@ export class Game {
       impactSpeed,
     });
 
+    this.platformSoundCooldown = Math.max(0, this.platformSoundCooldown - dt);
     if (this.player.grounded && this.player.groundPlatform) {
+      if (this.player.groundPlatform.isMoving && this.platformSoundCooldown <= 0) {
+        const platSpeed =
+          Math.hypot(this.player.groundPlatform.deltaX || 0, this.player.groundPlatform.deltaY || 0) /
+          Math.max(dt, 0.001);
+        if (platSpeed > 8) {
+          this.audio.playPlatformMovement(Math.min(1, platSpeed / 85));
+          this.platformSoundCooldown = 0.42;
+        }
+      }
       if (typeof this.player.groundPlatform.triggerTemporary === 'function') {
         this.player.groundPlatform.triggerTemporary();
       }
@@ -807,7 +843,7 @@ export class Game {
             this.tethersRemaining = level.maxTethers;
           }
           this.particles.emitBurst(cp.x + cp.width / 2, cp.y - 36, PALETTE.emeraldBeacon, 14);
-          this.audio.playTone(820, 0.1, 'sine');
+          this.audio.playCrystalReflection(1.1);
           this.tetherFeedbackText = 'CHECKPOINT — TETHERS RECHARGED';
           this.tetherFeedbackTimer = 1.4;
         }
@@ -823,7 +859,7 @@ export class Game {
         crystal.collect();
         this.collectedCrystals += 1;
         this.particles.emitBurst(crystal.x, crystal.y, PALETTE.crystalCyan, 12);
-        this.audio.playTone(880, 0.08);
+        this.audio.playCrystalReflection(1.25);
       }
     }
 
@@ -896,9 +932,8 @@ export class Game {
           PALETTE.crystalCyan,
           level.isFinale ? 28 : 18
         );
-        this.audio.playTone(760, 0.14);
+        this.audio.playLevelComplete(Boolean(level.isFinale));
         if (level.isFinale) {
-          this.audio.playTone(1020, 0.2, 'sine');
           if (this.saveManager.data.settings.screenShake) {
             this.camera.shake(6, 0.35);
           }
@@ -1050,7 +1085,7 @@ export class Game {
         const by = level.goal.y + level.goal.height / 2 - Math.random() * 80;
         const color = stepIndex % 2 === 0 ? PALETTE.brassBright : PALETTE.crystalCyan;
         this.particles.emitBurst(bx, by, color, 16);
-        this.audio.playTone(660 + stepIndex * 110, 0.12, 'sine');
+        this.audio.playCrystalReflection(0.95 + stepIndex * 0.12);
       }
     }
 
@@ -1111,7 +1146,7 @@ export class Game {
       this.selectedPairAnchor = candidate;
       candidate.selected = true;
       this.particles.emitBurst(candidate.x, candidate.y, PALETTE.crystalCyan, 8);
-      this.audio.playTone(720, 0.05, 'sine');
+      this.audio.playButtonClick();
       this.tetherFeedbackText = `SELECTED ${candidate.type.toUpperCase()} ANCHOR`;
       this.tetherFeedbackTimer = 1.2;
       return;
@@ -1161,8 +1196,7 @@ export class Game {
     const midX = (first.x + candidate.x) * 0.5;
     const midY = (first.y + candidate.y) * 0.5;
     this.particles.emitBurst(midX, midY, PALETTE.crystalCyan, 16);
-    this.audio.playTone(660, 0.08, 'triangle');
-    this.audio.playTone(990, 0.09, 'sine');
+    this.audio.playLaserActivate();
     this.tetherFeedbackText = 'LASER VIADUCT ACTIVATED';
     this.tetherFeedbackTimer = 1.4;
   }
@@ -1243,7 +1277,7 @@ export class Game {
     if (this.saveManager.data.settings.screenShake) {
       this.camera.shake(8, 0.25);
     }
-    this.audio.playTone(190, 0.18);
+    this.audio.playGameOver();
     this.state.set(GameStates.GAME_OVER);
   }
 
@@ -1312,7 +1346,7 @@ export class Game {
     ) {
       level.opticalEmitter.active = true;
       this.particles.emitBurst(crystal.x, crystal.y, PALETTE.crystalCyan, 12);
-      this.audio.playTone(740, 0.08, 'sine');
+      this.audio.playLaserActivate();
       this.tetherFeedbackText = 'OPTICAL EMITTER ACTIVATED';
       this.tetherFeedbackTimer = 1.2;
       this._updateOpticalChain(level);
@@ -1322,10 +1356,10 @@ export class Game {
     if (crystal.rotatable) {
       crystal.rotateStep(15);
       this.particles.emitBurst(crystal.x, crystal.y, PALETTE.brassBright, 6);
-      this.audio.playTone(620, 0.05, 'triangle');
+      this.audio.playCrystalReflection(crystal.alignedValid ? 1.2 : 0.9);
       this._updateOpticalChain(level);
       if (crystal.alignedValid) {
-        this.audio.playTone(960, 0.08, 'sine');
+        this.audio.playCrystalReflection(1.3);
         this.tetherFeedbackText = `${crystal.label} ALIGNED!`;
         this.tetherFeedbackTimer = 1.1;
       }
@@ -1418,9 +1452,8 @@ export class Game {
           );
         }
       }
-      this.audio.playTone(660, 0.08, 'triangle');
-      this.audio.playTone(880, 0.08, 'sine');
-      this.audio.playTone(1100, 0.14, 'sine');
+      this.audio.playLaserActivate();
+      this.audio.playCrystalReflection(1.35);
       this.tetherFeedbackText = 'OPTICAL CHAIN COMPLETE — BRIDGES ACTIVE!';
       this.tetherFeedbackTimer = 2.0;
     }
@@ -1463,16 +1496,26 @@ export class Game {
       ctx.restore();
     }
 
-    // Active reflected optical rays
+    // Active reflected optical rays with multi-layer bloom
     for (const seg of this.opticalSegments) {
       ctx.save();
       if (seg.valid) {
-        ctx.strokeStyle = 'rgba(98, 232, 255, 0.36)';
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = 'rgba(86, 185, 232, 0.22)';
+        ctx.lineWidth = 14;
+        ctx.beginPath();
+        ctx.moveTo(seg.x1, seg.y1);
+        ctx.lineTo(seg.x2, seg.y2);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(98, 232, 255, 0.42)';
         ctx.lineWidth = 7;
         ctx.beginPath();
         ctx.moveTo(seg.x1, seg.y1);
         ctx.lineTo(seg.x2, seg.y2);
         ctx.stroke();
+        ctx.restore();
 
         ctx.strokeStyle = PALETTE.cloudWhite;
         ctx.lineWidth = 2.4;

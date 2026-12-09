@@ -45,17 +45,24 @@ export class Particles {
 
   render(ctx) {
     ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
     for (const p of this.items) {
       const alpha = Math.max(0, p.life / p.maxLife);
-      ctx.globalAlpha = alpha * 0.35;
+      ctx.globalAlpha = alpha * 0.24;
       ctx.fillStyle = p.color;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size * 1.9, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, p.size * 2.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalAlpha = alpha * 0.45;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * 1.45, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.globalAlpha = alpha;
+      ctx.fillStyle = PALETTE.cloudWhite;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size * 0.7, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, p.size * 0.6, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();

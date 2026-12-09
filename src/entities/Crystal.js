@@ -31,11 +31,22 @@ export class Crystal {
 
     const t = performance.now() * 0.003;
     const bobY = this.y + Math.sin(t + this.x * 0.02) * 4;
+    const pulsePhase = ((t * 0.55 + this.x * 0.01) % 1 + 1) % 1;
     const h = this.size * 0.72;
     const w = this.size * 0.46;
 
     ctx.save();
-    drawGlow(ctx, this.x, bobY, this.size * 1.6, PALETTE.crystalCyan, 0.36);
+    drawGlow(ctx, this.x, bobY, this.size * (1.55 + pulsePhase * 0.45), PALETTE.crystalCyan, 0.38);
+
+    // Expanding crystal pulse ring
+    ctx.save();
+    ctx.strokeStyle = PALETTE.crystalCyan;
+    ctx.globalAlpha = (1 - pulsePhase) * 0.55;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(this.x, bobY, this.size * (0.65 + pulsePhase * 1.15), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
 
     ctx.translate(this.x, bobY);
 
