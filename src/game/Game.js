@@ -91,7 +91,7 @@ export class Game {
     this.menuPanTime = 0;
     this.lastCheckpoint = null;
     this.failureReason = '';
-    this.aimControlMode = 'pointer';
+    this.aimControlMode = 'idle';
     this._wasFireDown = false;
     this.tensionBeepTimer = 0;
     this.platformSoundCooldown = 0;
@@ -344,7 +344,7 @@ export class Game {
     };
     this.lastCheckpoint = { ...level.spawn };
     this.failureReason = '';
-    this.aimControlMode = 'pointer';
+    this.aimControlMode = 'idle';
     this._wasFireDown = false;
     this.tensionBeepTimer = 0;
     this.platformSoundCooldown = 0;
