@@ -52,13 +52,20 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Harpoon Theodolite Dev Server")
     parser.add_argument("--host", default="127.0.0.1", help="Host interface to bind")
     parser.add_argument("--port", type=int, default=5173, help="Port to listen on")
+    parser.add_argument(
+        "--dir",
+        default=".",
+        help="Root directory to serve (default: project root; pass 'dist' for production preview)",
+    )
     args = parser.parse_args()
 
-    root = str(Path(__file__).resolve().parent)
+    base = Path(__file__).resolve().parent
+    target = Path(args.dir)
+    root = str((target if target.is_absolute() else base / target).resolve())
     handler = functools.partial(NoCacheHTTPRequestHandler, directory=root)
 
     with ReusableTCPServer((args.host, args.port), handler) as httpd:
-        print(f"Harpoon Theodolite dev server running at http://{args.host}:{args.port}/")
+        print(f"Harpoon Theodolite server serving '{root}' at http://{args.host}:{args.port}/")
         try:
             httpd.serve_forever()
         except KeyboardInterrupt:

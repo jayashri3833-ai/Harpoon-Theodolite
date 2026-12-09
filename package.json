@@ -7,6 +7,8 @@
   "scripts": {
     "dev": "python server.py --port 5173",
     "start": "python server.py --port 5173",
+    "build": "python build.py",
+    "preview": "python server.py --dir dist --port 4173",
     "serve": "python -m http.server 5173"
   },
   "keywords": [
