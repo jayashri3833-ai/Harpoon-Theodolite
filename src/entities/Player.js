@@ -31,6 +31,7 @@ export class Player {
     this.coyoteTimer = 0;
     this.jumpBufferTimer = 0;
     this.justJumped = false;
+    this.moveInputDir = 0;
 
     this.animState = PlayerAnimStates.IDLE;
     this.animTime = 0;
@@ -68,16 +69,15 @@ export class Player {
     }
 
     const dir = (right ? 1 : 0) - (left ? 1 : 0);
+    this.moveInputDir = dir;
     if (dir !== 0) {
       this.facing = dir;
     }
 
     if (this.grounded) {
-      const targetVx = dir * this.moveSpeed;
-      const accel = dir !== 0 ? 18 : 22;
-      this.vx += (targetVx - this.vx) * Math.min(1, accel * dt);
-      if (dir === 0 && Math.abs(this.vx) < 8) {
-        this.vx = 0;
+      if (dir !== 0) {
+        const targetVx = dir * this.moveSpeed;
+        this.vx += (targetVx - this.vx) * Math.min(1, 18 * dt);
       }
     } else if (dir !== 0) {
       this.vx += dir * 920 * dt;

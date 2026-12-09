@@ -1,19 +1,87 @@
-import { PALETTE, drawRivetRow } from '../effects/Theme.js';
+import { PALETTE, drawRivetRow, drawGear } from '../effects/Theme.js';
 
 /**
- * Floating sky island platform with stone underside, copper trim, and suspended chains.
+ * Floating sky island platform with stone underside, copper trim, suspended chains,
+ * optional horizontal/vertical motion, and configurable surface friction.
  */
 export class Platform {
-  constructor({ x, y, width, height }) {
+  constructor({
+    x,
+    y,
+    width,
+    height,
+    dx = 0,
+    dy = 0,
+    speed = 1.2,
+    phase = 0,
+    friction = 1.0,
+  }) {
+    this.baseX = x;
+    this.baseY = y;
     this.x = x;
     this.y = y;
+    this.prevX = x;
+    this.prevY = y;
+    this.deltaX = 0;
+    this.deltaY = 0;
     this.width = width;
     this.height = height;
+
+    this.dx = dx;
+    this.dy = dy;
+    this.speed = speed;
+    this.phase = phase;
+    this.friction = friction;
+    this.isMoving = dx !== 0 || dy !== 0;
+    this.motionTime = 0;
+  }
+
+  update(dt) {
+    this.prevX = this.x;
+    this.prevY = this.y;
+
+    if (!this.isMoving) {
+      this.deltaX = 0;
+      this.deltaY = 0;
+      return;
+    }
+
+    this.motionTime += dt;
+    const offset = Math.sin(this.motionTime * this.speed + this.phase);
+    this.x = this.baseX + this.dx * offset;
+    this.y = this.baseY + this.dy * offset;
+    this.deltaX = this.x - this.prevX;
+    this.deltaY = this.y - this.prevY;
+  }
+
+  resetMotion() {
+    this.motionTime = 0;
+    this.x = this.baseX;
+    this.y = this.baseY;
+    this.prevX = this.baseX;
+    this.prevY = this.baseY;
+    this.deltaX = 0;
+    this.deltaY = 0;
   }
 
   render(ctx) {
     const { x, y, width, height } = this;
     ctx.save();
+
+    // Guide rail for moving sky platforms
+    if (this.isMoving) {
+      const cx = this.baseX + width / 2;
+      const cy = this.baseY + height / 2;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(86, 185, 232, 0.28)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.moveTo(cx - this.dx, cy - this.dy);
+      ctx.lineTo(cx + this.dx, cy + this.dy);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Suspended mooring chains below the sky island
     ctx.strokeStyle = 'rgba(216, 166, 74, 0.45)';
@@ -43,7 +111,7 @@ export class Platform {
 
     // Main copper-and-navy deck slab
     const deckGrad = ctx.createLinearGradient(x, y, x, y + height);
-    deckGrad.addColorStop(0, '#284A7A');
+    deckGrad.addColorStop(0, this.isMoving ? '#305B8F' : '#284A7A');
     deckGrad.addColorStop(0.32, PALETTE.navyMid);
     deckGrad.addColorStop(1, PALETTE.deepNavy);
     ctx.fillStyle = deckGrad;
@@ -51,9 +119,9 @@ export class Platform {
 
     // Top copper & brass catwalk plating
     const trimGrad = ctx.createLinearGradient(x, y, x + width, y);
-    trimGrad.addColorStop(0, PALETTE.copper);
+    trimGrad.addColorStop(0, this.isMoving ? PALETTE.skyBlue : PALETTE.copper);
     trimGrad.addColorStop(0.5, PALETTE.brassGold);
-    trimGrad.addColorStop(1, PALETTE.copper);
+    trimGrad.addColorStop(1, this.isMoving ? PALETTE.skyBlue : PALETTE.copper);
     ctx.fillStyle = trimGrad;
     ctx.fillRect(x, y, width, 8);
 
@@ -62,10 +130,18 @@ export class Platform {
     ctx.fillRect(x, y, width, 2);
 
     // Riveted brass border
-    ctx.strokeStyle = PALETTE.brassGold;
+    ctx.strokeStyle = this.isMoving ? PALETTE.crystalCyan : PALETTE.brassGold;
     ctx.lineWidth = 1.5;
     ctx.strokeRect(x, y, width, height);
     drawRivetRow(ctx, x + 14, x + width - 14, y + 14, 28, PALETTE.brassGold);
+
+    if (this.isMoving) {
+      ctx.fillStyle = PALETTE.brassGold;
+      drawGear(ctx, x + 14, y + height - 10, 6, 3.8, 6, this.motionTime * 2);
+      ctx.fill();
+      drawGear(ctx, x + width - 14, y + height - 10, 6, 3.8, 6, -this.motionTime * 2);
+      ctx.fill();
+    }
 
     ctx.restore();
   }

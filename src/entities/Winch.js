@@ -37,6 +37,7 @@ export class Winch {
     this.restLength = 0;
     this.currentLength = 0;
     this.tension = 0;
+    this.scrapeTension = 0;
     this.tensionRatio = 0;
     this.isWarning = false;
     this.overloadTimer = 0;
@@ -44,7 +45,9 @@ export class Winch {
 
     this.justConnected = false;
     this.justSnapped = false;
+    this.justBlockedByPlatform = false;
     this.lastSnapPoint = null;
+    this.lastBlockPoint = null;
 
     this.projectile = {
       x: 0,
@@ -68,11 +71,13 @@ export class Winch {
   fire(player, angle, anchors = [], preferredAnchor = null) {
     this.justConnected = false;
     this.justSnapped = false;
+    this.justBlockedByPlatform = false;
 
     const target = preferredAnchor || this._findTargetAnchor(player, angle, anchors);
     this.targetAnchor = target;
     this.attachedAnchor = null;
     this.tension = 0;
+    this.scrapeTension = 0;
     this.tensionRatio = 0;
     this.isWarning = false;
     this.overloadTimer = 0;
@@ -121,12 +126,13 @@ export class Winch {
    * Advances projectile flight, reel input, tension T = k * max(0, L - L0),
    * and overload snapping.
    */
-  update(player, input, dt) {
+  update(player, input, dt, platforms = [], collisions = null) {
     this.justConnected = false;
     this.justSnapped = false;
+    this.justBlockedByPlatform = false;
 
     if (this.state === WinchStates.LAUNCHING) {
-      this._updateLaunching(player, dt);
+      this._updateLaunching(player, dt, platforms, collisions);
       return;
     }
 
@@ -185,20 +191,61 @@ export class Winch {
     this.currentLength = Math.hypot(dx, dy);
 
     const extension = Math.max(0, this.currentLength - this.restLength);
-    this.tension = this.stiffness * extension;
+    this.tension = this.stiffness * extension + this.scrapeTension;
     const effectiveMaxTension = this.maxTension * (this.attachedAnchor.tensionBonus || 1);
     this.tensionRatio = Math.min(1.4, this.tension / effectiveMaxTension);
     this.isWarning = this.tensionRatio >= this.warningRatio;
   }
 
-  _updateLaunching(player, dt) {
+  _updateLaunching(player, dt, platforms = [], collisions = null) {
     const step = this.projectileSpeed * dt;
+    const prevX = this.projectile.x;
+    const prevY = this.projectile.y;
+
+    let nextX = prevX;
+    let nextY = prevY;
+
     if (this.targetAnchor) {
-      const dx = this.targetAnchor.x - this.projectile.x;
-      const dy = this.targetAnchor.y - this.projectile.y;
+      const dx = this.targetAnchor.x - prevX;
+      const dy = this.targetAnchor.y - prevY;
       const distToTarget = Math.hypot(dx, dy);
+      const dirAngle = Math.atan2(dy, dx);
+      this.projectile.angle = dirAngle;
 
       if (distToTarget <= step + 14) {
+        nextX = this.targetAnchor.x;
+        nextY = this.targetAnchor.y;
+      } else {
+        nextX = prevX + Math.cos(dirAngle) * step;
+        nextY = prevY + Math.sin(dirAngle) * step;
+      }
+
+      if (collisions && platforms.length > 0) {
+        for (const platform of platforms) {
+          if (collisions.segmentIntersectsRect(prevX, prevY, nextX, nextY, platform)) {
+            this.projectile.x = nextX;
+            this.projectile.y = nextY;
+            this.targetAnchor = null;
+            this.lastBlockPoint = { x: nextX, y: nextY };
+            this.justBlockedByPlatform = true;
+            this.state = WinchStates.RETRACTING;
+            return;
+          }
+        }
+      }
+
+      const hitCircle = this.targetAnchor.getCollisionCircle
+        ? this.targetAnchor.getCollisionCircle()
+        : { x: this.targetAnchor.x, y: this.targetAnchor.y, radius: 14 };
+      const sweptHit = collisions
+        ? collisions.segmentIntersectsCircle(prevX, prevY, nextX, nextY, {
+            x: hitCircle.x,
+            y: hitCircle.y,
+            radius: Math.max(14, hitCircle.radius + 4),
+          })
+        : distToTarget <= step + 14;
+
+      if (sweptHit || distToTarget <= step + 14) {
         if (this.targetAnchor.isAvailable && !this.targetAnchor.isAvailable()) {
           this.targetAnchor = null;
           this.state = WinchStates.RETRACTING;
@@ -217,16 +264,30 @@ export class Winch {
         return;
       }
 
-      const dirAngle = Math.atan2(dy, dx);
-      this.projectile.angle = dirAngle;
-      this.projectile.x += Math.cos(dirAngle) * step;
-      this.projectile.y += Math.sin(dirAngle) * step;
+      this.projectile.x = nextX;
+      this.projectile.y = nextY;
       this.projectile.traveled += step;
       return;
     }
 
-    this.projectile.x += Math.cos(this.projectile.angle) * step;
-    this.projectile.y += Math.sin(this.projectile.angle) * step;
+    nextX = prevX + Math.cos(this.projectile.angle) * step;
+    nextY = prevY + Math.sin(this.projectile.angle) * step;
+
+    if (collisions && platforms.length > 0) {
+      for (const platform of platforms) {
+        if (collisions.segmentIntersectsRect(prevX, prevY, nextX, nextY, platform)) {
+          this.projectile.x = nextX;
+          this.projectile.y = nextY;
+          this.lastBlockPoint = { x: nextX, y: nextY };
+          this.justBlockedByPlatform = true;
+          this.state = WinchStates.RETRACTING;
+          return;
+        }
+      }
+    }
+
+    this.projectile.x = nextX;
+    this.projectile.y = nextY;
     this.projectile.traveled += step;
 
     if (this.projectile.traveled >= this.maxRange) {
@@ -277,6 +338,7 @@ export class Winch {
     this.restLength = 0;
     this.currentLength = 0;
     this.tension = 0;
+    this.scrapeTension = 0;
     this.tensionRatio = 0;
     this.isWarning = false;
     this.overloadTimer = 0;
@@ -300,6 +362,7 @@ export class Winch {
     this.restLength = 0;
     this.currentLength = 0;
     this.tension = 0;
+    this.scrapeTension = 0;
     this.tensionRatio = 0;
     this.isWarning = false;
     this.overloadTimer = 0;
@@ -312,12 +375,15 @@ export class Winch {
     this.restLength = 0;
     this.currentLength = 0;
     this.tension = 0;
+    this.scrapeTension = 0;
     this.tensionRatio = 0;
     this.isWarning = false;
     this.overloadTimer = 0;
     this.snapCooldown = 0;
     this.justConnected = false;
     this.justSnapped = false;
+    this.justBlockedByPlatform = false;
     this.lastSnapPoint = null;
+    this.lastBlockPoint = null;
   }
 }

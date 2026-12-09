@@ -22,6 +22,7 @@ export const Level2 = {
     { x: 40, y: 560, width: 300, height: 48 },
     { x: 560, y: 540, width: 220, height: 48 },
     { x: 1020, y: 480, width: 240, height: 48 },
+    { x: 1320, y: 460, width: 130, height: 34, dx: 42, dy: 0, speed: 1.1 },
     { x: 1500, y: 440, width: 240, height: 48 },
   ],
   anchors: [

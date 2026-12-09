@@ -47,12 +47,20 @@ export class EntityManager {
     }
   }
 
-  update(dt) {
+  updateSurfaces(dt) {
+    for (const platform of this.platforms) {
+      if (typeof platform.update === 'function') {
+        platform.update(dt);
+      }
+    }
     for (const anchor of this.anchors) {
       if (typeof anchor.update === 'function') {
         anchor.update(dt);
       }
     }
+  }
+
+  update(dt) {
     for (const viaduct of this.viaducts) {
       viaduct.update(dt);
     }

@@ -380,6 +380,7 @@ export class Game {
 
     this.elapsedTime += dt;
     this.theodolite.update(dt);
+    this.entities.updateSurfaces(dt);
 
     const worldPointer = this.camera.screenToWorld(
       this.input.pointer.x,
@@ -444,12 +445,31 @@ export class Game {
     }
 
     this.player.handleInput(this.input, dt, Boolean(this.winch.attachedAnchor));
+    this.physics.applyFrictionAndDrag(this.player, dt, this.player.moveInputDir !== 0);
     if (this.player.justJumped) {
       this.particles.emitBurst(this.player.x, this.player.y + this.player.height / 2, PALETTE.cloudWhite, 6);
       this.audio.playTone(390, 0.05, 'sine');
     }
 
-    this.winch.update(this.player, this.input, dt);
+    this.winch.update(
+      this.player,
+      this.input,
+      dt,
+      this.entities.platforms,
+      this.collisions
+    );
+
+    if (this.winch.justBlockedByPlatform && this.winch.lastBlockPoint) {
+      this.particles.emitBurst(
+        this.winch.lastBlockPoint.x,
+        this.winch.lastBlockPoint.y,
+        PALETTE.brassGold,
+        8
+      );
+      this.audio.playTone(230, 0.06, 'triangle');
+      this.tetherFeedbackText = 'HARPOON BLOCKED BY TERRAIN';
+      this.tetherFeedbackTimer = 0.8;
+    }
 
     if (this.winch.justConnected && this.winch.attachedAnchor) {
       this.tether.triggerConnectionPulse(this.winch.attachedAnchor);
@@ -490,8 +510,33 @@ export class Game {
       this.entities.platforms,
       this.collisions,
       this.winch,
-      this.entities.viaducts
+      this.entities.viaducts,
+      level.worldWidth
     );
+
+    const anchorContacts = this.collisions.checkAnchorCollisions(
+      this.player,
+      this.entities.anchors
+    );
+    for (const touchedAnchor of anchorContacts.newlyTouched) {
+      touchedAnchor.triggerContactPulse();
+      if (touchedAnchor.type === AnchorTypes.CRYSTAL) {
+        this.particles.emitBurst(touchedAnchor.x, touchedAnchor.y, PALETTE.crystalCyan, 8);
+        this.audio.playTone(920, 0.05, 'sine');
+      }
+    }
+
+    if (this.winch.attachedAnchor) {
+      const scrapedPlatform = this.collisions.checkTetherPlatformCollision(
+        this.player,
+        this.winch.attachedAnchor,
+        this.entities.platforms
+      );
+      this.winch.scrapeTension = scrapedPlatform ? 180 : 0;
+      this.winch.recomputeTension(this.player);
+    } else {
+      this.winch.scrapeTension = 0;
+    }
 
     this.tether.update(this.player, this.winch, dt);
 

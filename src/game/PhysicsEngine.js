@@ -1,12 +1,20 @@
 /**
- * Handles 2D kinematics, gravity integration, sub-stepped movement,
- * and elastic spring-tension tether constraints.
+ * Handles 2D kinematics, gravity integration, surface friction, air drag,
+ * moving platform carrying, sub-stepped movement, and elastic tether tension forces.
  */
 export class PhysicsEngine {
-  constructor({ gravity = 980, maxFallSpeed = 900, maxTetherStretch = 68 } = {}) {
+  constructor({
+    gravity = 980,
+    maxFallSpeed = 900,
+    maxTetherStretch = 68,
+    groundFriction = 14,
+    airDrag = 0.45,
+  } = {}) {
     this.gravity = gravity;
     this.maxFallSpeed = maxFallSpeed;
     this.maxTetherStretch = maxTetherStretch;
+    this.groundFriction = groundFriction;
+    this.airDrag = airDrag;
   }
 
   integrateBody(body, dt) {
@@ -18,12 +26,45 @@ export class PhysicsEngine {
   }
 
   /**
-   * Moves the player with sub-stepped axis-separated platform collision resolution
-   * and elastic spring-tension tether forces so fast swings remain smooth and accurate.
+   * Applies ground surface friction when grounded with no horizontal acceleration,
+   * or subtle air drag when airborne.
    */
-  stepPlayer(player, dt, platforms, collisions, winch = null, viaducts = []) {
+  applyFrictionAndDrag(player, dt, isMovingInput = false) {
+    if (player.grounded && !isMovingInput) {
+      const surfaceFactor = player.groundPlatform?.friction ?? 1.0;
+      const damping = Math.exp(-this.groundFriction * surfaceFactor * dt);
+      player.vx *= damping;
+      if (Math.abs(player.vx) < 4) {
+        player.vx = 0;
+      }
+    } else if (!player.grounded) {
+      const drag = Math.exp(-this.airDrag * dt);
+      player.vx *= drag;
+    }
+  }
+
+  /**
+   * Moves the player with moving-platform carrying, sub-stepped axis-separated
+   * platform/bridge collision resolution, and elastic spring-tension tether forces.
+   */
+  stepPlayer(
+    player,
+    dt,
+    platforms,
+    collisions,
+    winch = null,
+    viaducts = [],
+    worldWidth = Infinity
+  ) {
     const wasGrounded = player.grounded;
+    const prevGround = player.groundPlatform;
     const preVy = player.vy;
+
+    // Carry player smoothly with moving platform before integrating step
+    if (wasGrounded && prevGround && (prevGround.deltaX || prevGround.deltaY)) {
+      player.x += prevGround.deltaX || 0;
+      player.y += prevGround.deltaY || 0;
+    }
 
     if (player.affectedByGravity !== false) {
       player.vy = Math.min(player.vy + this.gravity * dt, this.maxFallSpeed);
@@ -49,6 +90,18 @@ export class PhysicsEngine {
 
       player.x += player.vx * stepDt;
       collisions.resolveHorizontal(player, platforms);
+
+      if (Number.isFinite(worldWidth)) {
+        const minX = player.width / 2;
+        const maxX = worldWidth - player.width / 2;
+        if (player.x < minX) {
+          player.x = minX;
+          player.vx = Math.max(0, player.vx);
+        } else if (player.x > maxX) {
+          player.x = maxX;
+          player.vx = Math.min(0, player.vx);
+        }
+      }
 
       const prevFootY = player.y + player.height / 2;
       player.y += player.vy * stepDt;
@@ -99,12 +152,10 @@ export class PhysicsEngine {
     const extension = dist - restLength;
     const tension = stiffness * extension;
 
-    // Pull inward toward anchor proportional to cable tension
     const springAccel = tension * 1.15;
     body.vx -= nx * springAccel * dt;
     body.vy -= ny * springAccel * dt;
 
-    // Damp outward radial velocity to prevent elastic bouncing
     const radialVel = body.vx * nx + body.vy * ny;
     if (radialVel > 0) {
       const damp = Math.min(1, 16 * dt);

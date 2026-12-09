@@ -22,6 +22,7 @@ export const Level6 = {
     { x: 40, y: 680, width: 260, height: 48 },
     { x: 640, y: 580, width: 200, height: 40 },
     { x: 1200, y: 460, width: 200, height: 40 },
+    { x: 1580, y: 390, width: 150, height: 34, dx: 0, dy: 32, speed: 1.15 },
     { x: 1920, y: 324, width: 220, height: 48 },
   ],
   anchors: [

@@ -55,10 +55,24 @@ export class Anchor {
     // Reinforced anchor capacity multiplier
     this.tensionBonus = type === AnchorTypes.REINFORCED ? tensionBonus : 1;
 
-    // Visual selection / pairing state
+    // Visual selection / pairing / contact state
     this.selected = false;
     this.paired = false;
     this.invalidFlashTimer = 0;
+    this.contactPulseTimer = 0;
+    this._playerTouching = false;
+  }
+
+  getCollisionCircle() {
+    return {
+      x: this.x,
+      y: this.y,
+      radius: this.radius,
+    };
+  }
+
+  triggerContactPulse() {
+    this.contactPulseTimer = 0.45;
   }
 
   isAvailable() {
@@ -78,6 +92,9 @@ export class Anchor {
   update(dt) {
     if (this.invalidFlashTimer > 0) {
       this.invalidFlashTimer = Math.max(0, this.invalidFlashTimer - dt);
+    }
+    if (this.contactPulseTimer > 0) {
+      this.contactPulseTimer = Math.max(0, this.contactPulseTimer - dt);
     }
 
     if (this.type === AnchorTypes.MOVING) {
@@ -170,6 +187,18 @@ export class Anchor {
       ctx.beginPath();
       ctx.arc(this.x, this.y, this.radius + 10, 0, Math.PI * 2);
       ctx.stroke();
+    }
+
+    if (this.contactPulseTimer > 0) {
+      const k = 1 - this.contactPulseTimer / 0.45;
+      ctx.save();
+      ctx.globalAlpha = 1 - k;
+      ctx.strokeStyle = PALETTE.crystalCyan;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.radius + 6 + k * 14, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // Outer mechanical housing per anchor type

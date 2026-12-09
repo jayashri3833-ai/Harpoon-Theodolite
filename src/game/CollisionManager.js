@@ -1,6 +1,7 @@
 /**
- * Provides AABB, axis-separated platform resolution, walkable laser bridge collision,
- * and segment-vs-AABB occlusion checks.
+ * Provides AABB, circle-AABB, swept segment, axis-separated platform resolution,
+ * moving platform carrying, walkable laser bridge collision, anchor contact detection,
+ * and tether obstruction checks.
  */
 export class CollisionManager {
   intersectsAABB(a, b) {
@@ -10,6 +11,27 @@ export class CollisionManager {
       a.y < b.y + b.height &&
       a.y + a.height > b.y
     );
+  }
+
+  intersectsCircleAABB(circle, rect) {
+    const closestX = Math.max(rect.x, Math.min(circle.x, rect.x + rect.width));
+    const closestY = Math.max(rect.y, Math.min(circle.y, rect.y + rect.height));
+    const dx = circle.x - closestX;
+    const dy = circle.y - closestY;
+    return dx * dx + dy * dy <= circle.radius * circle.radius;
+  }
+
+  segmentIntersectsCircle(x1, y1, x2, y2, circle) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq === 0) {
+      return Math.hypot(circle.x - x1, circle.y - y1) <= circle.radius;
+    }
+    const t = Math.max(0, Math.min(1, ((circle.x - x1) * dx + (circle.y - y1) * dy) / lenSq));
+    const projX = x1 + t * dx;
+    const projY = y1 + t * dy;
+    return Math.hypot(circle.x - projX, circle.y - projY) <= circle.radius;
   }
 
   resolveHorizontal(player, platforms) {
@@ -39,8 +61,9 @@ export class CollisionManager {
       }
       const overlapTop = box.y + box.height - platform.y;
       const overlapBottom = platform.y + platform.height - box.y;
+      const platformRising = (platform.deltaY || 0) < 0;
 
-      if (overlapTop <= overlapBottom && player.vy >= 0) {
+      if (overlapTop <= overlapBottom && (player.vy >= 0 || platformRising)) {
         player.y = platform.y - player.height / 2;
         player.vy = 0;
         player.grounded = true;
@@ -55,6 +78,7 @@ export class CollisionManager {
 
   /**
    * Resolves player landing and walking across active glowing blue laser bridges.
+   * Inactive bridges are skipped so they never support the player.
    */
   resolveLaserBridges(player, prevFootY, viaducts = []) {
     if (player.vy < 0) {
@@ -80,6 +104,53 @@ export class CollisionManager {
     }
   }
 
+  /**
+   * Detects physical overlap between the player and anchors (including Phase 09 crystal anchors).
+   */
+  checkAnchorCollisions(player, anchors = []) {
+    const box = player.getBounds();
+    const touched = [];
+    const newlyTouched = [];
+
+    for (const anchor of anchors) {
+      if (anchor.isAvailable && !anchor.isAvailable()) {
+        anchor._playerTouching = false;
+        continue;
+      }
+      const circle = anchor.getCollisionCircle
+        ? anchor.getCollisionCircle()
+        : { x: anchor.x, y: anchor.y, radius: anchor.radius || 11 };
+
+      const hit = this.intersectsCircleAABB(circle, box);
+      if (hit) {
+        touched.push(anchor);
+        if (!anchor._playerTouching) {
+          anchor._playerTouching = true;
+          newlyTouched.push(anchor);
+        }
+      } else {
+        anchor._playerTouching = false;
+      }
+    }
+
+    return { touched, newlyTouched };
+  }
+
+  /**
+   * Checks whether an active tether segment intersects any solid platform.
+   */
+  checkTetherPlatformCollision(player, anchor, platforms = []) {
+    if (!player || !anchor) {
+      return null;
+    }
+    for (const platform of platforms) {
+      if (this.segmentIntersectsRect(player.x, player.y - 4, anchor.x, anchor.y, platform)) {
+        return platform;
+      }
+    }
+    return null;
+  }
+
   resolvePlayerPlatforms(player, platforms) {
     player.grounded = false;
     player.groundPlatform = null;
@@ -88,7 +159,7 @@ export class CollisionManager {
   }
 
   isSafeStandingSpot(player, platform, hazards = []) {
-    if (!player.grounded || !platform || platform.mode === 'bridge') {
+    if (!player.grounded || !platform || platform.mode === 'bridge' || platform.isMoving) {
       return false;
     }
     const margin = player.width * 0.65;

@@ -22,7 +22,7 @@ export const Level4 = {
     { x: 40, y: 680, width: 280, height: 48 },
     { x: 520, y: 580, width: 220, height: 40 },
     { x: 980, y: 480, width: 220, height: 40 },
-    { x: 1440, y: 380, width: 200, height: 40 },
+    { x: 1440, y: 380, width: 200, height: 40, dx: 0, dy: 28, speed: 1.2 },
     { x: 1720, y: 360, width: 220, height: 48 },
   ],
   anchors: [
