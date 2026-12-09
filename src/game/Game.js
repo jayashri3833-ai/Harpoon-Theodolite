@@ -9,6 +9,7 @@ import { EntityManager } from './EntityManager.js';
 import { SaveManager } from './SaveManager.js';
 import { Player } from '../entities/Player.js';
 import { AnchorTypes } from '../entities/Anchor.js';
+import { CrystalRoles } from '../entities/ReflectiveCrystal.js';
 import { ViaductModes, LaserViaduct } from '../entities/LaserViaduct.js';
 import { Theodolite } from '../entities/Theodolite.js';
 import { Winch, WinchStates } from '../entities/Winch.js';
@@ -86,6 +87,8 @@ export class Game {
     this.guidedStep = 0;
     this.guidedInitialAngle = 0;
     this.fogInsufficientTimer = 0;
+    this.opticalSegments = [];
+    this.opticalChainSolved = false;
     this.levelClearSequence = {
       active: false,
       timer: 0,
@@ -214,11 +217,19 @@ export class Game {
     this.shownHints.clear();
     this.guidedStep = 0;
     this.guidedInitialAngle = this.theodolite.angle;
+    this.opticalSegments = [];
+    this.opticalChainSolved = false;
     if (level.guidedTutorial) {
       this.activeHint = {
         text: 'Welcome, Surveyor! Adjust the telescope angle with Mouse or Q / E.',
         timer: 999,
       };
+    } else if (level.reflectiveCrystals?.length > 0) {
+      this.activeHint = {
+        text: 'Crystal Resonance: aim at C1 & Click/F to activate beam, then rotate C1 → C2 → C3!',
+        timer: 7.0,
+      };
+      this.shownHints.add('crystal_resonance');
     } else if (level.wind) {
       this.activeHint = {
         text: 'Stormwind Crossing: aim upwind so your curved trajectory locks onto anchors!',
@@ -492,12 +503,26 @@ export class Game {
         this.player,
         this.entities.anchors,
         null,
-        windVec
+        windVec,
+        this.entities.reflectiveCrystals
       );
     } else if (this.aimControlMode === 'pointer') {
-      this.theodolite.aimAt(this.player, worldPointer, this.entities.anchors, windVec);
+      this.theodolite.aimAt(
+        this.player,
+        worldPointer,
+        this.entities.anchors,
+        windVec,
+        this.entities.reflectiveCrystals
+      );
     } else {
-      this.theodolite.adjustAngle(0, this.player, this.entities.anchors, null, windVec);
+      this.theodolite.adjustAngle(
+        0,
+        this.player,
+        this.entities.anchors,
+        null,
+        windVec,
+        this.entities.reflectiveCrystals
+      );
     }
 
     if (this.theodolite.newlyLocked) {
@@ -512,7 +537,16 @@ export class Game {
     if (firePressed) {
       this.player.triggerInteractPulse();
       this.theodolite.triggerRecoil();
-      if (this.theodolite.hoveredExpiredAnchor && !this.theodolite.lockedAnchor) {
+      const crystalTarget =
+        this.theodolite.findAnchorNearPoint(
+          worldPointer,
+          this.entities.reflectiveCrystals,
+          40
+        ) || this.theodolite.lockedCrystal;
+
+      if (crystalTarget && !this.theodolite.lockedAnchor) {
+        this._interactReflectiveCrystal(crystalTarget, level, true);
+      } else if (this.theodolite.hoveredExpiredAnchor && !this.theodolite.lockedAnchor) {
         this.theodolite.hoveredExpiredAnchor.triggerInvalidFlash();
         this._triggerInvalidFeedback('TEMPORARY ANCHOR RECHARGING');
       } else {
@@ -534,7 +568,17 @@ export class Game {
       this.input.wasPressed('KeyG') ||
       this.input.wasPressed('KeyB')
     ) {
-      this._handleAnchorSelectionAndPairing(worldPointer);
+      const crystalTarget =
+        this.theodolite.findAnchorNearPoint(
+          worldPointer,
+          this.entities.reflectiveCrystals,
+          40
+        ) || this.theodolite.lockedCrystal;
+      if (crystalTarget) {
+        this._interactReflectiveCrystal(crystalTarget, level, false);
+      } else {
+        this._handleAnchorSelectionAndPairing(worldPointer);
+      }
     }
 
     if (this.input.wasPressed('KeyR')) {
@@ -706,6 +750,9 @@ export class Game {
     }
 
     this.entities.update(dt);
+    if (level.opticalEmitter) {
+      this._updateOpticalChain(level);
+    }
 
     for (const viaduct of this.entities.viaducts) {
       if (
@@ -1082,6 +1129,7 @@ export class Game {
       ctx.save();
       this.camera.applyTransform(ctx);
       this._renderGoalBeacon(ctx, level.goal);
+      this._renderOpticalChain(ctx, level);
       this.entities.renderWorld(ctx, {
         tether: this.tether,
         theodolite: this.theodolite,
@@ -1107,6 +1155,198 @@ export class Game {
       ctx.fillRect(0, 0, width, height);
       ctx.restore();
     }
+  }
+
+  _interactReflectiveCrystal(crystal, level, allowActivateEmitter) {
+    if (
+      allowActivateEmitter &&
+      level.opticalEmitter &&
+      !level.opticalEmitter.active &&
+      crystal.role === CrystalRoles.ENTRY
+    ) {
+      level.opticalEmitter.active = true;
+      this.particles.emitBurst(crystal.x, crystal.y, PALETTE.crystalCyan, 12);
+      this.audio.playTone(740, 0.08, 'sine');
+      this.tetherFeedbackText = 'OPTICAL EMITTER ACTIVATED';
+      this.tetherFeedbackTimer = 1.2;
+      this._updateOpticalChain(level);
+      return;
+    }
+
+    if (crystal.rotatable) {
+      crystal.rotateStep(15);
+      this.particles.emitBurst(crystal.x, crystal.y, PALETTE.brassBright, 6);
+      this.audio.playTone(620, 0.05, 'triangle');
+      this._updateOpticalChain(level);
+      if (crystal.alignedValid) {
+        this.audio.playTone(960, 0.08, 'sine');
+        this.tetherFeedbackText = `${crystal.label} ALIGNED!`;
+        this.tetherFeedbackTimer = 1.1;
+      }
+    }
+  }
+
+  _updateOpticalChain(level) {
+    const crystals = this.entities.reflectiveCrystals;
+    const byId = new Map(crystals.map((c) => [c.id, c]));
+    for (const c of crystals) {
+      c.energized = false;
+      c.alignedValid = false;
+    }
+    this.opticalSegments = [];
+
+    const emitter = level.opticalEmitter;
+    if (!emitter || !emitter.active) {
+      return;
+    }
+
+    let current = byId.get(emitter.targetId);
+    if (!current) {
+      return;
+    }
+
+    current.energized = true;
+    let incident = { x: emitter.dirX, y: emitter.dirY };
+    this.opticalSegments.push({
+      x1: emitter.x,
+      y1: emitter.y,
+      x2: current.x,
+      y2: current.y,
+      valid: true,
+    });
+
+    const visited = new Set([current.id]);
+    while (current && current.nextId) {
+      const reflected = current.reflect(incident);
+      const nextNode = byId.get(current.nextId);
+      if (!nextNode || visited.has(nextNode.id)) {
+        break;
+      }
+
+      const dx = nextNode.x - current.x;
+      const dy = nextNode.y - current.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const toNext = { x: dx / dist, y: dy / dist };
+      const alignmentDot = reflected.x * toNext.x + reflected.y * toNext.y;
+
+      const blocked = this.entities.platforms.some((p) =>
+        this.collisions.segmentIntersectsRect(current.x, current.y, nextNode.x, nextNode.y, p)
+      );
+
+      if (alignmentDot >= 0.965 && !blocked) {
+        current.alignedValid = true;
+        nextNode.energized = true;
+        this.opticalSegments.push({
+          x1: current.x,
+          y1: current.y,
+          x2: nextNode.x,
+          y2: nextNode.y,
+          valid: true,
+        });
+        visited.add(nextNode.id);
+        incident = toNext;
+        current = nextNode;
+      } else {
+        this.opticalSegments.push({
+          x1: current.x,
+          y1: current.y,
+          x2: current.x + reflected.x * 230,
+          y2: current.y + reflected.y * 230,
+          valid: false,
+        });
+        break;
+      }
+    }
+
+    const receptor = crystals.find((c) => c.role === CrystalRoles.RECEPTOR);
+    if (receptor?.energized && !this.opticalChainSolved) {
+      this.opticalChainSolved = true;
+      for (const platform of this.entities.platforms) {
+        if (platform.dormant && !platform.activated) {
+          platform.activate();
+          this.particles.emitBurst(
+            platform.x + platform.width / 2,
+            platform.y + platform.height / 2,
+            PALETTE.crystalCyan,
+            18
+          );
+        }
+      }
+      this.audio.playTone(660, 0.08, 'triangle');
+      this.audio.playTone(880, 0.08, 'sine');
+      this.audio.playTone(1100, 0.14, 'sine');
+      this.tetherFeedbackText = 'OPTICAL CHAIN COMPLETE — BRIDGES ACTIVE!';
+      this.tetherFeedbackTimer = 2.0;
+    }
+  }
+
+  _renderOpticalChain(ctx, level) {
+    const emitter = level.opticalEmitter;
+    if (!emitter) {
+      return;
+    }
+
+    ctx.save();
+    // Ancient pedestal emitter housing
+    ctx.fillStyle = PALETTE.copper;
+    ctx.strokeStyle = PALETTE.brassGold;
+    ctx.lineWidth = 1.6;
+    ctx.fillRect(emitter.x - 14, emitter.y - 12, 28, 24);
+    ctx.strokeRect(emitter.x - 14, emitter.y - 12, 28, 24);
+    ctx.fillStyle = emitter.active ? PALETTE.crystalCyan : PALETTE.navyLight;
+    ctx.beginPath();
+    ctx.arc(emitter.x, emitter.y, 7, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle sequence sight guide before chain is solved
+    if (!this.opticalChainSolved && this.entities.reflectiveCrystals.length > 1) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(98, 232, 255, 0.14)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 8]);
+      const byId = new Map(this.entities.reflectiveCrystals.map((c) => [c.id, c]));
+      for (const c of this.entities.reflectiveCrystals) {
+        const next = c.nextId ? byId.get(c.nextId) : null;
+        if (next) {
+          ctx.beginPath();
+          ctx.moveTo(c.x, c.y);
+          ctx.lineTo(next.x, next.y);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
+    // Active reflected optical rays
+    for (const seg of this.opticalSegments) {
+      ctx.save();
+      if (seg.valid) {
+        ctx.strokeStyle = 'rgba(98, 232, 255, 0.36)';
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(seg.x1, seg.y1);
+        ctx.lineTo(seg.x2, seg.y2);
+        ctx.stroke();
+
+        ctx.strokeStyle = PALETTE.cloudWhite;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(seg.x1, seg.y1);
+        ctx.lineTo(seg.x2, seg.y2);
+        ctx.stroke();
+      } else {
+        ctx.strokeStyle = 'rgba(216, 166, 74, 0.65)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        ctx.moveTo(seg.x1, seg.y1);
+        ctx.lineTo(seg.x2, seg.y2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    ctx.restore();
   }
 
   _renderAnchorIndicators(ctx) {

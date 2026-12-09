@@ -175,6 +175,10 @@ export class HUD {
         activeBridges < level.requiredBridges
           ? `Obj: Connect Bridges (${activeBridges}/${level.requiredBridges}) & Reach Dock`
           : 'Obj: Cross to Destination Dock before Fog Closes!';
+    } else if (level?.opticalEmitter) {
+      this.objectiveLabel.textContent = this.game.opticalChainSolved
+        ? 'Obj: Cross Awakened Crystal Bridges to Exit!'
+        : 'Obj: Align Optical Chain (C1 → C2 → C3 → Core)';
     } else {
       this.objectiveLabel.textContent =
         remaining > 0

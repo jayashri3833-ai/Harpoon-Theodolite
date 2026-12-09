@@ -6,6 +6,7 @@ export class EntityManager {
     this.platforms = [];
     this.anchors = [];
     this.crystals = [];
+    this.reflectiveCrystals = [];
     this.viaducts = [];
     this.hazards = [];
     this.dynamic = [];
@@ -16,6 +17,7 @@ export class EntityManager {
     this.platforms = [];
     this.anchors = [];
     this.crystals = [];
+    this.reflectiveCrystals = [];
     this.viaducts = [];
     this.hazards = [];
     this.dynamic = [];
@@ -30,6 +32,7 @@ export class EntityManager {
     this.platforms = level.platforms;
     this.anchors = level.anchors;
     this.crystals = level.crystals;
+    this.reflectiveCrystals = level.reflectiveCrystals || [];
     this.viaducts = level.viaducts;
     this.hazards = level.hazards;
     this.player = player;
@@ -58,6 +61,11 @@ export class EntityManager {
         anchor.update(dt);
       }
     }
+    for (const rc of this.reflectiveCrystals) {
+      if (typeof rc.update === 'function') {
+        rc.update(dt);
+      }
+    }
   }
 
   update(dt) {
@@ -84,6 +92,9 @@ export class EntityManager {
     }
     for (const crystal of this.crystals) {
       crystal.render(ctx);
+    }
+    for (const rc of this.reflectiveCrystals) {
+      rc.render(ctx);
     }
     for (const viaduct of this.viaducts) {
       viaduct.render(ctx);

@@ -16,7 +16,10 @@ export class Platform {
     phase = 0,
     friction = 1.0,
     style = 'island',
+    dormant = false,
+    id = null,
   }) {
+    this.id = id;
     this.baseX = x;
     this.baseY = y;
     this.x = x;
@@ -34,8 +37,18 @@ export class Platform {
     this.phase = phase;
     this.friction = friction;
     this.style = style;
+    this.dormant = Boolean(dormant);
+    this.activated = !this.dormant;
     this.isMoving = dx !== 0 || dy !== 0;
     this.motionTime = 0;
+  }
+
+  isSolid() {
+    return !this.dormant || this.activated;
+  }
+
+  activate() {
+    this.activated = true;
   }
 
   update(dt) {
@@ -70,6 +83,23 @@ export class Platform {
     const { x, y, width, height } = this;
     ctx.save();
 
+    if (!this.isSolid()) {
+      ctx.strokeStyle = 'rgba(98, 232, 255, 0.35)';
+      ctx.fillStyle = 'rgba(98, 232, 255, 0.06)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([7, 6]);
+      ctx.fillRect(x, y, width, height);
+      ctx.strokeRect(x, y, width, height);
+      ctx.setLineDash([]);
+      ctx.font = '700 10px Consolas, monospace';
+      ctx.fillStyle = 'rgba(98, 232, 255, 0.55)';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('DORMANT CRYSTAL BRIDGE', x + width / 2, y + height / 2);
+      ctx.restore();
+      return;
+    }
+
     // Guide rail for moving sky platforms
     if (this.style === 'cloud-dock') {
       ctx.fillStyle = 'rgba(234, 245, 255, 0.28)';
@@ -84,6 +114,20 @@ export class Platform {
       ctx.fillStyle = PALETTE.brassBright;
       ctx.fillRect(x + 12, y - 10, 6, 10);
       ctx.fillRect(x + width - 18, y - 10, 6, 10);
+    } else if (this.style === 'crystal-ruin') {
+      // Glowing blue crystal outcrops & ancient ruin pillars
+      ctx.fillStyle = PALETTE.crystalCyan;
+      ctx.beginPath();
+      ctx.moveTo(x + 22, y);
+      ctx.lineTo(x + 30, y - 22);
+      ctx.lineTo(x + 38, y);
+      ctx.moveTo(x + width - 38, y);
+      ctx.lineTo(x + width - 29, y - 26);
+      ctx.lineTo(x + width - 20, y);
+      ctx.fill();
+    } else if (this.style === 'crystal-bridge') {
+      ctx.fillStyle = 'rgba(98, 232, 255, 0.32)';
+      ctx.fillRect(x, y - 2, width, 6);
     }
 
     if (this.isMoving) {
@@ -165,6 +209,20 @@ export class Platform {
       ctx.fillStyle = PALETTE.brassBright;
       ctx.fillRect(x + 12, y - 10, 6, 10);
       ctx.fillRect(x + width - 18, y - 10, 6, 10);
+    } else if (this.style === 'crystal-ruin') {
+      // Glowing blue crystal outcrops & ancient ruin pillars
+      ctx.fillStyle = PALETTE.crystalCyan;
+      ctx.beginPath();
+      ctx.moveTo(x + 22, y);
+      ctx.lineTo(x + 30, y - 22);
+      ctx.lineTo(x + 38, y);
+      ctx.moveTo(x + width - 38, y);
+      ctx.lineTo(x + width - 29, y - 26);
+      ctx.lineTo(x + width - 20, y);
+      ctx.fill();
+    } else if (this.style === 'crystal-bridge') {
+      ctx.fillStyle = 'rgba(98, 232, 255, 0.32)';
+      ctx.fillRect(x, y - 2, width, 6);
     }
 
     if (this.isMoving) {

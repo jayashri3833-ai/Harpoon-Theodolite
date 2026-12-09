@@ -37,6 +37,9 @@ export class CollisionManager {
   resolveHorizontal(player, platforms) {
     const box = player.getBounds();
     for (const platform of platforms) {
+      if (platform.isSolid && !platform.isSolid()) {
+        continue;
+      }
       if (!this.intersectsAABB(box, platform)) {
         continue;
       }
@@ -56,6 +59,9 @@ export class CollisionManager {
   resolveVertical(player, platforms) {
     const box = player.getBounds();
     for (const platform of platforms) {
+      if (platform.isSolid && !platform.isSolid()) {
+        continue;
+      }
       if (!this.intersectsAABB(box, platform)) {
         continue;
       }
@@ -181,6 +187,9 @@ export class CollisionManager {
   }
 
   segmentIntersectsRect(x1, y1, x2, y2, rect) {
+    if (rect.isSolid && !rect.isSolid()) {
+      return false;
+    }
     const steps = Math.max(8, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 16));
     for (let i = 1; i < steps; i += 1) {
       const t = i / steps;

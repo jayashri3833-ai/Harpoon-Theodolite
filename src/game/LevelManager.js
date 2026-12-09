@@ -9,6 +9,7 @@ import { Anchor } from '../entities/Anchor.js';
 import { Crystal } from '../entities/Crystal.js';
 import { LaserViaduct, ViaductModes } from '../entities/LaserViaduct.js';
 import { Hazards } from '../entities/Hazards.js';
+import { ReflectiveCrystal } from '../entities/ReflectiveCrystal.js';
 
 const LEVEL_CATALOG = [Level1, Level2, Level3, Level4, Level5, Level6];
 
@@ -73,11 +74,13 @@ export class LevelManager {
       fogDuration: def.fogDuration || 68,
       requiredBridges: def.requiredBridges || 0,
       wind: def.wind ? { ...def.wind } : null,
+      opticalEmitter: def.opticalEmitter ? { ...def.opticalEmitter, active: false } : null,
       spawn: { ...def.spawn },
       goal: { ...def.goal },
       platforms: def.platforms.map((p) => new Platform(p)),
       anchors,
       crystals: def.crystals.map((c) => new Crystal(c)),
+      reflectiveCrystals: (def.reflectiveCrystals || []).map((rc) => new ReflectiveCrystal(rc)),
       viaducts: [...hazardViaducts, ...bridgeViaducts],
       hazards: (def.hazards || []).map((h) => new Hazards(h)),
     };

@@ -16,6 +16,7 @@ export class Theodolite {
     this.wind = { x: 0, y: 0 };
     this.windActive = false;
     this.lockedAnchor = null;
+    this.lockedCrystal = null;
     this.hoveredExpiredAnchor = null;
     this.alignment = 0;
     this.newlyLocked = false;
@@ -39,7 +40,7 @@ export class Theodolite {
     this.recoil = Math.max(0, this.recoil - 26 * dt);
   }
 
-  aimAt(player, worldTarget, anchors = [], wind = null) {
+  aimAt(player, worldTarget, anchors = [], wind = null, reflectiveCrystals = []) {
     const origin = this.getOrigin(player);
     const dx = worldTarget.x - origin.x;
     const dy = worldTarget.y - origin.y;
@@ -50,10 +51,17 @@ export class Theodolite {
     }
     this.targetDistance = Math.min(rawDist, this.range);
     this.wind = wind || { x: 0, y: 0 };
-    this._syncTelemetry(origin, anchors);
+    this._syncTelemetry(origin, anchors, reflectiveCrystals);
   }
 
-  adjustAngle(deltaRadians, player, anchors = [], distance = null, wind = null) {
+  adjustAngle(
+    deltaRadians,
+    player,
+    anchors = [],
+    distance = null,
+    wind = null,
+    reflectiveCrystals = []
+  ) {
     const origin = this.getOrigin(player);
     this.angle = Math.atan2(
       Math.sin(this.angle + deltaRadians),
@@ -65,10 +73,10 @@ export class Theodolite {
     if (wind !== null) {
       this.wind = wind;
     }
-    this._syncTelemetry(origin, anchors);
+    this._syncTelemetry(origin, anchors, reflectiveCrystals);
   }
 
-  _syncTelemetry(origin, anchors) {
+  _syncTelemetry(origin, anchors, reflectiveCrystals = []) {
     this.angleDegrees = ((this.angle * 180) / Math.PI + 360) % 360;
 
     const windMag = Math.hypot(this.wind.x || 0, this.wind.y || 0);
@@ -95,10 +103,19 @@ export class Theodolite {
     this.alignment = alignment;
     this.newlyLocked = Boolean(anchor && anchor !== prevLock);
 
+    this.lockedCrystal = this._evaluateCrystals(origin, this.angle, reflectiveCrystals);
+
     if (anchor) {
       this.reticle.x = anchor.x;
       this.reticle.y = anchor.y;
       this.targetDistance = Math.hypot(anchor.x - origin.x, anchor.y - origin.y);
+    } else if (this.lockedCrystal) {
+      this.reticle.x = this.lockedCrystal.x;
+      this.reticle.y = this.lockedCrystal.y;
+      this.targetDistance = Math.hypot(
+        this.lockedCrystal.x - origin.x,
+        this.lockedCrystal.y - origin.y
+      );
     } else if (this.windActive) {
       this.reticle.x = rawEndX + driftX;
       this.reticle.y = rawEndY + driftY;
@@ -106,6 +123,34 @@ export class Theodolite {
       this.reticle.x = rawEndX;
       this.reticle.y = rawEndY;
     }
+  }
+
+  _evaluateCrystals(origin, angle, crystals = []) {
+    let best = null;
+    let bestScore = Infinity;
+    const dirX = Math.cos(angle);
+    const dirY = Math.sin(angle);
+
+    for (const c of crystals) {
+      if (c.role === 'receptor') {
+        continue;
+      }
+      const dx = c.x - origin.x;
+      const dy = c.y - origin.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > this.range || dist < 16) {
+        continue;
+      }
+      const dot = (dx / dist) * dirX + (dy / dist) * dirY;
+      if (dot > 0.9) {
+        const score = dist + (1 - dot) * 400;
+        if (score < bestScore) {
+          bestScore = score;
+          best = c;
+        }
+      }
+    }
+    return best;
   }
 
   _evaluateAnchors(origin, angle, anchors) {
@@ -163,7 +208,7 @@ export class Theodolite {
 
   render(ctx, player) {
     const origin = this.getOrigin(player);
-    const isLocked = Boolean(this.lockedAnchor);
+    const isLocked = Boolean(this.lockedAnchor || this.lockedCrystal);
     const distMeters = Math.round(this.targetDistance);
     const degText = `${Math.round(this.angleDegrees)}°`;
 
@@ -289,7 +334,11 @@ export class Theodolite {
     ctx.stroke();
 
     // Compact angle & distance indicator near reticle
-    const lockPrefix = this.windActive ? 'WIND LOCK' : 'LOCK';
+    const lockPrefix = this.lockedCrystal
+      ? 'CRYSTAL LOCK'
+      : this.windActive
+        ? 'WIND LOCK'
+        : 'LOCK';
     const label = isLocked ? `${lockPrefix} ${degText} • ${distText}` : `${degText} • ${distText}`;
     ctx.font = '600 11px Consolas, monospace';
     const boxW = ctx.measureText(label).width + 12;
