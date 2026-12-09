@@ -46,6 +46,15 @@ export class MainMenu {
       )
     );
 
+    const save = this.game.saveManager;
+    if (save.data.completedLevels.length > 0) {
+      const progressNote = document.createElement('p');
+      progressNote.className = 'menu-progress-note';
+      const statusBadge = save.isFinalCompleted() ? 'Campaign Complete ★' : `${save.data.completedLevels.length}/6 Cleared`;
+      progressNote.textContent = `${statusBadge} • Stars: ${save.getTotalStars()}/18 • Score: ${save.getTotalScore()}`;
+      hero.appendChild(progressNote);
+    }
+
     const actions = document.createElement('div');
     actions.className = 'ui-actions';
 

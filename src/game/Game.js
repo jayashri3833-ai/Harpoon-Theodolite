@@ -71,6 +71,7 @@ export class Game {
     this.elapsedTime = 0;
     this.collectedCrystals = 0;
     this.lastEarnedStars = 0;
+    this.lastClearResult = null;
     this.menuPanTime = 0;
     this.lastCheckpoint = null;
     this.failureReason = '';
@@ -211,6 +212,7 @@ export class Game {
     this.elapsedTime = 0;
     this.collectedCrystals = 0;
     this.lastEarnedStars = 0;
+    this.lastClearResult = null;
     this.lastCheckpoint = { ...level.spawn };
     this.failureReason = '';
     this.aimControlMode = 'pointer';
@@ -1033,12 +1035,15 @@ export class Game {
         crystalCount: this.collectedCrystals,
         totalCrystals: this.entities.crystals.length,
       });
-      this.lastEarnedStars = this.saveManager.markLevelComplete(
-        level.number,
-        this.collectedCrystals,
-        this.entities.crystals.length,
-        evaluatedStars
-      );
+      const result = this.saveManager.markLevelComplete(level.number, {
+        crystalCount: this.collectedCrystals,
+        totalCrystals: this.entities.crystals.length,
+        elapsedTime: this.elapsedTime,
+        timeTarget: level.timeTarget,
+        starsEarned: evaluatedStars,
+      });
+      this.lastEarnedStars = result.stars;
+      this.lastClearResult = result;
       this.state.set(GameStates.VICTORY);
     }
   }

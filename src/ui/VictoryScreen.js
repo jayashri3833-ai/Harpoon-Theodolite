@@ -12,6 +12,9 @@ export class VictoryScreen {
     const level = this.game.levelManager.currentLevel;
     const total = level?.crystals.length ?? 0;
     const stars = this.game.lastEarnedStars || 1;
+    const clearResult = this.game.lastClearResult;
+    const bestTime = this.game.saveManager.getBestTime(level?.number ?? 1);
+    const totalScore = this.game.saveManager.getTotalScore();
 
     const overlay = document.createElement('div');
     overlay.className = 'ui-overlay';
@@ -21,7 +24,10 @@ export class VictoryScreen {
 
     const eyebrow = document.createElement('p');
     eyebrow.className = 'ui-eyebrow';
-    eyebrow.textContent = `Level ${level?.number ?? 1} Complete`;
+    eyebrow.textContent =
+      level?.isFinale && this.game.saveManager.isFinalCompleted()
+        ? 'Final Completion Unlocked — Skybound Master'
+        : `Level ${level?.number ?? 1} Complete`;
 
     const title = document.createElement('h2');
     title.className = 'ui-title';
@@ -35,14 +41,17 @@ export class VictoryScreen {
 
     const subtitle = document.createElement('p');
     subtitle.className = 'ui-subtitle';
-    const targetText = level?.timeTarget ? ` (Target: ${level.timeTarget}s)` : '';
-    subtitle.textContent = `${level?.name ?? 'Sector'} cleared in ${this.game.elapsedTime.toFixed(1)}s${targetText} — Crystals: ${this.game.collectedCrystals}/${total}`;
+    const targetText = level?.timeTarget ? ` / Target: ${level.timeTarget}s` : '';
+    const bestText = bestTime !== null ? ` • Best: ${bestTime.toFixed(1)}s` : '';
+    subtitle.textContent = `${level?.name ?? 'Sector'} cleared in ${this.game.elapsedTime.toFixed(1)}s${targetText}${bestText} — Crystals: ${this.game.collectedCrystals}/${total}`;
 
     const condNote = document.createElement('p');
     condNote.className = 'ui-eyebrow';
-    condNote.textContent = level?.starConditions?.threeStar?.label
-      ? `3★ Target: ${level.starConditions.threeStar.label}`
+    const scorePart = clearResult ? `Score: +${clearResult.score} • Total: ${totalScore}` : `Total Score: ${totalScore}`;
+    const starGoal = level?.starConditions?.threeStar?.label
+      ? ` • 3★: ${level.starConditions.threeStar.label}`
       : '';
+    condNote.textContent = `${scorePart}${starGoal}`;
 
     const actions = document.createElement('div');
     actions.className = 'ui-actions';

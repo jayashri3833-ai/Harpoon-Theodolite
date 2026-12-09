@@ -1,11 +1,12 @@
 import { GameStates } from '../game/GameState.js';
 
 /**
- * Sound and display settings panel persisted via SaveManager.
+ * Sound, display, and save-data management settings panel.
  */
 export class Settings {
   constructor(game) {
     this.game = game;
+    this.confirmingReset = false;
   }
 
   mount(root) {
@@ -23,7 +24,7 @@ export class Settings {
 
     const subtitle = document.createElement('p');
     subtitle.className = 'ui-subtitle';
-    subtitle.textContent = 'Sound & Display Calibration';
+    subtitle.textContent = 'Sound, Display & Progression Data';
 
     const list = document.createElement('div');
     list.className = 'settings-list';
@@ -49,7 +50,9 @@ export class Settings {
       this._toggleRow('Survey Grid Overlay', settings.showSurveyGrid, (checked) => {
         this.game.saveManager.updateSettings({ showSurveyGrid: checked });
         this.game.playMenuClick();
-      })
+      }),
+      this._sectionHeading('Save Data'),
+      this._buildResetSection(root)
     );
 
     const row = document.createElement('div');
@@ -61,6 +64,7 @@ export class Settings {
     backBtn.textContent = 'Save & Return';
     backBtn.addEventListener('pointerenter', () => this.game.playMenuHover());
     backBtn.addEventListener('click', () => {
+      this.confirmingReset = false;
       this.game.playMenuClick();
       this.game.state.set(GameStates.MENU);
     });
@@ -69,6 +73,63 @@ export class Settings {
     card.append(title, subtitle, list, row);
     overlay.appendChild(card);
     root.appendChild(overlay);
+  }
+
+  _buildResetSection(root) {
+    const box = document.createElement('div');
+    box.className = 'reset-box';
+
+    if (!this.confirmingReset) {
+      const info = document.createElement('span');
+      const save = this.game.saveManager;
+      info.textContent = `Score: ${save.getTotalScore()} • Stars: ${save.getTotalStars()}/18`;
+
+      const resetBtn = document.createElement('button');
+      resetBtn.type = 'button';
+      resetBtn.className = 'btn btn-danger';
+      resetBtn.textContent = 'Reset Progress';
+      resetBtn.addEventListener('click', () => {
+        this.game.playMenuClick();
+        this.confirmingReset = true;
+        this.game.syncUI();
+      });
+
+      box.append(info, resetBtn);
+      return box;
+    }
+
+    const prompt = document.createElement('span');
+    prompt.className = 'reset-confirm-text';
+    prompt.textContent = 'Erase all unlocked levels, times, stars & score?';
+
+    const actions = document.createElement('div');
+    actions.className = 'reset-confirm-actions';
+
+    const confirmBtn = document.createElement('button');
+    confirmBtn.type = 'button';
+    confirmBtn.className = 'btn btn-danger';
+    confirmBtn.textContent = 'Confirm Reset';
+    confirmBtn.addEventListener('click', () => {
+      this.game.saveManager.resetProgress({ keepSettings: true });
+      this.game.loadLevel(1);
+      this.confirmingReset = false;
+      this.game.playMenuClick();
+      this.game.syncUI();
+    });
+
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'btn';
+    cancelBtn.textContent = 'Cancel';
+    cancelBtn.addEventListener('click', () => {
+      this.confirmingReset = false;
+      this.game.playMenuClick();
+      this.game.syncUI();
+    });
+
+    actions.append(confirmBtn, cancelBtn);
+    box.append(prompt, actions);
+    return box;
   }
 
   _sectionHeading(text) {

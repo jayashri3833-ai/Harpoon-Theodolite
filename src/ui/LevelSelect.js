@@ -3,11 +3,12 @@ import { createLevelThumbnail } from './LevelThumbnail.js';
 
 /**
  * Six-level sector selection screen displaying thumbnails, difficulty,
- * descriptions, unlock status, and earned stars.
+ * descriptions, unlock status, best times, total score, and earned stars.
  */
 export class LevelSelect {
   constructor(game) {
     this.game = game;
+    this.confirmingReset = false;
   }
 
   mount(root) {
@@ -17,9 +18,14 @@ export class LevelSelect {
     const card = document.createElement('div');
     card.className = 'ui-card ui-card-wide';
 
+    const save = this.game.saveManager;
+    const totalScore = save.getTotalScore();
+    const totalStars = save.getTotalStars();
+    const finalStatus = save.isFinalCompleted() ? 'Campaign Complete ★' : 'In Progress';
+
     const eyebrow = document.createElement('p');
     eyebrow.className = 'ui-eyebrow';
-    eyebrow.textContent = 'Skybound Atlas';
+    eyebrow.textContent = `Skybound Atlas • Score: ${totalScore} • Stars: ${totalStars}/18 • ${finalStatus}`;
 
     const title = document.createElement('h2');
     title.className = 'ui-title';
@@ -32,13 +38,12 @@ export class LevelSelect {
     const grid = document.createElement('div');
     grid.className = 'level-grid';
 
-    const save = this.game.saveManager;
-
     for (const meta of this.game.levelManager.getAllMetadata()) {
       const unlocked = save.isLevelUnlocked(meta.number);
       const completed = save.isLevelCompleted(meta.number);
       const stars = save.getEarnedStars(meta.number);
-      const tile = this._createLevelCard(meta, { unlocked, completed, stars });
+      const bestTime = save.getBestTime(meta.number);
+      const tile = this._createLevelCard(meta, { unlocked, completed, stars, bestTime });
       grid.appendChild(tile);
     }
 
@@ -51,17 +56,56 @@ export class LevelSelect {
     backBtn.textContent = 'Back to Menu';
     backBtn.addEventListener('pointerenter', () => this.game.playMenuHover());
     backBtn.addEventListener('click', () => {
+      this.confirmingReset = false;
       this.game.playMenuClick();
       this.game.state.set(GameStates.MENU);
     });
 
     row.appendChild(backBtn);
+
+    if (!this.confirmingReset) {
+      const resetBtn = document.createElement('button');
+      resetBtn.type = 'button';
+      resetBtn.className = 'btn btn-danger';
+      resetBtn.textContent = 'Reset Progress';
+      resetBtn.addEventListener('click', () => {
+        this.game.playMenuClick();
+        this.confirmingReset = true;
+        this.game.syncUI();
+      });
+      row.appendChild(resetBtn);
+    } else {
+      const confirmBtn = document.createElement('button');
+      confirmBtn.type = 'button';
+      confirmBtn.className = 'btn btn-danger';
+      confirmBtn.textContent = 'Confirm Reset All Progress';
+      confirmBtn.addEventListener('click', () => {
+        this.game.saveManager.resetProgress({ keepSettings: true });
+        this.game.loadLevel(1);
+        this.confirmingReset = false;
+        this.game.playMenuClick();
+        this.game.syncUI();
+      });
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'btn';
+      cancelBtn.textContent = 'Cancel';
+      cancelBtn.addEventListener('click', () => {
+        this.confirmingReset = false;
+        this.game.playMenuClick();
+        this.game.syncUI();
+      });
+
+      row.append(confirmBtn, cancelBtn);
+    }
+
     card.append(eyebrow, title, subtitle, grid, row);
     overlay.appendChild(card);
     root.appendChild(overlay);
   }
 
-  _createLevelCard(meta, { unlocked, completed, stars }) {
+  _createLevelCard(meta, { unlocked, completed, stars, bestTime }) {
     const cardBtn = document.createElement('button');
     cardBtn.type = 'button';
     cardBtn.className = `btn level-card${unlocked ? '' : ' is-locked'}`;
@@ -122,8 +166,8 @@ export class LevelSelect {
     actionEl.className = 'level-action';
     actionEl.textContent = !unlocked
       ? 'Unavailable'
-      : completed
-        ? 'Replay →'
+      : bestTime !== null
+        ? `Best: ${bestTime.toFixed(1)}s • Replay →`
         : 'Deploy →';
 
     footer.append(starsEl, actionEl);
