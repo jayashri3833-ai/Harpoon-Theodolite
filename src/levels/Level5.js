@@ -9,12 +9,12 @@ export const Level5 = {
   worldHeight: 800,
   background: {
     skyTop: '#0B0D1E',
-    skyMid: '#241B3E',
-    skyLow: '#482D57',
-    skyHorizon: '#9C5846',
+    skyMid: '#142040',
+    skyLow: '#182A52',
+    skyHorizon: '#1E3563',
     glowColor: '#FF5C68',
     accent: '#D8A64A',
-    hazeColor: 'rgba(156, 88, 70, 0.28)',
+    hazeColor: 'rgba(16, 28, 53, 0.28)',
     cloudTint: 'rgba(180, 165, 195, 0.36)',
     cloudShadow: 'rgba(11, 13, 30, 0.55)',
     celestial: 'eclipse',
@@ -60,9 +60,7 @@ export const Level5 = {
     { x: 1950, y: 375 },
   ],
   viaducts: [],
-  hazards: [
-    { x: 1730, y: 426, width: 42, height: 14 },
-  ],
+  hazards: [],
   weather: {
     mode: 'mist',
     progressiveFog: false,
